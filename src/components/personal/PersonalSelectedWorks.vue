@@ -37,6 +37,7 @@
           :key="project.id"
           class="work-card"
           :class="`work-card--${project.theme}`"
+          data-cursor-pill="View"
           @click="handleNavigate(project.slug)"
         >
           <div class="work-grid container-editorial">
@@ -133,48 +134,48 @@
                       </div>
                     </template>
 
-                    <!-- Project 3: Crypto Vault UI Simulation -->
-                    <template v-else-if="project.id === 'crypto-wallet-vault'">
+                    <!-- Project 3: European Online Payment Platform UI Simulation -->
+                    <template v-else-if="project.id === 'payment-platform'">
                       <div class="ui-mockup mockup--crypto">
                         <div class="crypto-header">
-                          <span class="crypto-title font-mono">VAULT // HARDWARE_KEY_01</span>
-                          <span class="crypto-badge font-mono">SECURE</span>
+                          <span class="crypto-title font-mono">SEPA // CROSS-BORDER PAY</span>
+                          <span class="crypto-badge font-mono">VERIFIED</span>
                         </div>
                         <div class="key-fingerprint">
-                          <span class="fingerprint-hash font-mono">0x9F42...88BC</span>
-                          <span class="fingerprint-status font-sans">Hardware Enclave Paired</span>
+                          <span class="fingerprint-hash font-mono">€2,480.00</span>
+                          <span class="fingerprint-status font-sans">Transparent Fee Breakdown</span>
                         </div>
                         <div class="biometric-gate">
                           <div class="biometric-icon">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                              <path d="M12 2a10 10 0 0 0-10 10c0 4.4 2.8 8.1 6.8 9.4.5.1.7-.2.7-.5v-1.8c-2.8.6-3.4-1.3-3.4-1.3-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.6 1.1 1.6 1.1.9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.7-1.4-2.2-.2-4.6-1.1-4.6-5a3.9 3.9 0 0 1 1-2.7c-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c2-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7a3.9 3.9 0 0 1 1 2.7c0 3.9-2.4 4.8-4.6 5 .4.3.7.9.7 1.8v2.7c0 .3.2.6.7.5A10 10 0 0 0 22 12 10 10 0 0 0 12 2z"/>
+                              <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round" />
                             </svg>
                           </div>
-                          <span class="biometric-label font-mono">BIOMETRIC TOUCH CONFIRMED</span>
+                          <span class="biometric-label font-mono">500K+ EUROPEAN USERS · CONFIRMED</span>
                         </div>
                       </div>
                     </template>
 
-                    <!-- Project 4: AI Workflow Canvas UI Simulation -->
+                    <!-- Project 4: AI-Assisted Design & Vibe Coding Simulation -->
                     <template v-else>
                       <div class="ui-mockup mockup--ai">
                         <div class="ai-canvas-grid">
                           <div class="node-box node--prompt">
-                            <span class="node-tag font-mono">Prompt Node</span>
-                            <span class="node-title font-sans">Persona / Design Lead</span>
+                            <span class="node-tag font-mono">UX Prompt</span>
+                            <span class="node-title font-sans">Wireframe → Component</span>
                           </div>
                           <div class="node-connector" aria-hidden="true">
                             <span class="node-line"></span>
                             <span class="node-pulse"></span>
                           </div>
                           <div class="node-box node--model">
-                            <span class="node-tag font-mono">Model Chaining</span>
-                            <span class="node-title font-sans">Claude 3.7 Sonnet</span>
+                            <span class="node-tag font-mono">AI Coding Agent</span>
+                            <span class="node-title font-sans">HTML5 · CSS3 · JS</span>
                           </div>
                         </div>
                         <div class="ai-metrics-footer">
-                          <span class="font-mono">LATENCY: 124ms</span>
-                          <span class="font-mono">VALIDATION: PASS</span>
+                          <span class="font-mono">WCAG AA: PASS</span>
+                          <span class="font-mono">RESPONSIVE READY</span>
                         </div>
                       </div>
                     </template>
@@ -182,7 +183,7 @@
 
                   <!-- Hover Case Study Pill -->
                   <div class="hover-action-pill font-sans">
-                    <span>View case study</span>
+                    <span>View</span>
                     <span class="pill-arrow" aria-hidden="true">↗</span>
                   </div>
                 </div>
@@ -211,7 +212,7 @@
               </div>
 
               <div class="work-fact">
-                <span class="fact-label font-mono">Tools & Stack</span>
+                <span class="fact-label font-mono">Tools &amp; Stack</span>
                 <div class="tools-badges-wrap">
                   <span
                     v-for="tool in project.tools"
@@ -222,22 +223,14 @@
                   </span>
                 </div>
               </div>
-
-              <div class="work-cta-wrap">
-                <button
-                  type="button"
-                  class="case-study-action-btn font-sans"
-                  @click.stop="handleNavigate(project.slug)"
-                >
-                  <span>Explore Case Study</span>
-                  <span class="action-arrow" aria-hidden="true">→</span>
-                </button>
-              </div>
             </div>
           </div>
         </article>
       </div>
     </div>
+
+    <!-- Shared Jithin RP Liquid Gooey Cursor Pill -->
+    <LiquidCursorPill :scope="sectionRef" default-label="View" />
   </section>
 </template>
 
@@ -246,6 +239,7 @@ import { ref, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import LiquidCursorPill from '@/components/common/LiquidCursorPill.vue';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -261,76 +255,78 @@ const trackRef = ref<HTMLElement | null>(null);
 
 let horizontalScrollTween: gsap.core.Tween | null = null;
 let tickerVelocityCallback: ((time: number, dt: number) => void) | null = null;
+let resizeHandler: (() => void) | null = null;
+let refreshTimer: number | null = null;
 
-// Curated 4 premier flagship projects directly matching Midhun's core craft
+// Curated 4 premier flagship projects directly matching Midhun's verified résumé achievements
 const featuredProjects = [
   {
-    id: 'product-design-system',
-    slug: 'product-design-system',
+    id: 'payment-platform',
+    slug: 'payment-platform',
     number: '01',
-    title: 'Multi-Brand Enterprise Design System',
-    summary: 'A unified token architecture and reusable component universe scaling across 10+ distributed teams with automated Figma-to-code pipelines.',
-    timeline: '2022 – Present',
-    role: 'Design System Lead',
-    accentColor: '#B84A27',
-    surfaceBg: '#181614',
-    theme: 'dark',
-    metrics: [
-      { value: '25%', label: 'Frontend Time Saved' },
-      { value: '10+', label: 'Teams Governed' },
-    ],
-    tools: ['Figma', 'Tokens Studio', 'Vue 3', 'Storybook', 'GitHub PRs'],
-  },
-  {
-    id: 'hospitality-booking-flow',
-    slug: 'hospitality-booking-flow',
-    number: '02',
-    title: 'Hospitality Booking & Menu Platform UX',
-    summary: 'Eliminating friction points in dining reservations and mobile orders through ergonomic one-thumb interaction and instant dietary filtering.',
-    timeline: '4 Months',
-    role: 'Senior Product Designer',
-    accentColor: '#1E3A5F',
-    surfaceBg: '#0E1724',
-    theme: 'dark',
-    metrics: [
-      { value: '+38%', label: 'Checkout Completion' },
-      { value: '45s', label: 'Faster Ordering' },
-    ],
-    tools: ['Figma', 'UserTesting', 'Principle', 'React Native'],
-  },
-  {
-    id: 'crypto-wallet-vault',
-    slug: 'crypto-wallet-vault',
-    number: '03',
-    title: 'Institutional Crypto Asset Custody Platform',
-    summary: 'Designing high-security key management workflows with human error prevention, multi-party hardware confirmation, and tactile sensory feedback.',
-    timeline: '6 Months',
-    role: 'Lead Product Designer',
+    title: 'European Online Payment Platform',
+    summary: 'Conceptualized end-to-end UI/UX architecture from initial wireframes to high-fidelity production for 500K+ European users.',
+    timeline: '2021 – 2023',
+    role: 'UI, UX, Product Designer',
     accentColor: '#1A3326',
     surfaceBg: '#0E1C15',
     theme: 'dark',
     metrics: [
-      { value: '$1.2B', label: 'Assets Secured' },
-      { value: '0', label: 'Security Incidents' },
+      { value: '500K+', label: 'Active Users in Europe' },
+      { value: 'Awarded', label: 'European Client Commendation' },
     ],
-    tools: ['Figma', 'Hardware Specs', 'Security Flows', 'Tailwind'],
+    tools: ['Figma', 'User Research', 'Design Tokens', 'WCAG AA'],
   },
   {
-    id: 'ai-workflow-canvas',
-    slug: 'ai-workflow-canvas',
+    id: 'product-design-system',
+    slug: 'product-design-system',
+    number: '02',
+    title: 'Scalable Design System & Library',
+    summary: 'Built, governed, and scaled a reusable component library and token architecture standardized across engineering teams.',
+    timeline: '2020 – Present',
+    role: 'UI, UX, Product Designer',
+    accentColor: '#B84A27',
+    surfaceBg: '#181614',
+    theme: 'dark',
+    metrics: [
+      { value: '25%', label: 'Frontend Dev Time Saved' },
+      { value: 'Multi', label: 'Brand Component Governance' },
+    ],
+    tools: ['Figma', 'Design Tokens', 'Style Guides', 'HTML5 / CSS3'],
+  },
+  {
+    id: 'hospitality-booking-flow',
+    slug: 'hospitality-booking-flow',
+    number: '03',
+    title: 'Hospitality Online Menu & Ordering UX',
+    summary: 'Redesigned ordering flows and usability friction points for a hotel online menu platform with intuitive mobile ergonomics.',
+    timeline: '2021',
+    role: 'Senior UI/UX Designer',
+    accentColor: '#1E3A5F',
+    surfaceBg: '#0E1724',
+    theme: 'dark',
+    metrics: [
+      { value: '40%', label: 'Customer Drop-Off Reduction' },
+      { value: 'Honored', label: 'Hotel CEO Recognition' },
+    ],
+    tools: ['Figma', 'Wireframes', 'User Testing', 'Mobile-First UI'],
+  },
+  {
+    id: 'this-portfolio',
+    slug: 'this-portfolio',
     number: '04',
-    title: 'Generative AI Pipeline Studio',
-    summary: 'Visual node graph orchestration for prompt engineering and model chaining with spatial navigation and live telemetry feedback.',
-    timeline: '5 Months',
-    role: 'AI Product Architect',
+    title: 'AI-Assisted Design & Vibe Coding',
+    summary: 'Rapidly translating design concepts into functional responsive web experiences with natural-language prompts and AI coding agents.',
+    timeline: '2024 – Present',
+    role: 'AI-Assisted Product Designer',
     accentColor: '#3B234A',
     surfaceBg: '#180E21',
     theme: 'dark',
     metrics: [
-      { value: '3.5x', label: 'Faster Authoring' },
-      { value: '12k', label: 'Active Workflows' },
+      { value: '10+', label: 'Years Crafting Interfaces' },
+      { value: 'End-to-End', label: 'Idea to Functional Code' },
     ],
-    tools: ['Figma', 'WebGL Canvas', 'Claude API', 'Python'],
+    tools: ['Antigravity', 'Claude', 'Cursor', 'Google Stitch'],
   },
 ];
 
@@ -416,21 +412,29 @@ onMounted(() => {
     initHorizontalScroll();
 
     // Recompute on window resize
-    const handleResize = () => {
+    resizeHandler = () => {
       initHorizontalScroll();
       ScrollTrigger.refresh();
     };
 
-    window.addEventListener('resize', handleResize, { passive: true });
+    window.addEventListener('resize', resizeHandler, { passive: true });
 
     // Refresh triggers once fonts/images settle
-    setTimeout(() => {
+    refreshTimer = window.setTimeout(() => {
       ScrollTrigger.refresh();
     }, 500);
   });
 });
 
 onUnmounted(() => {
+  if (resizeHandler) {
+    window.removeEventListener('resize', resizeHandler);
+    resizeHandler = null;
+  }
+  if (refreshTimer) {
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+  }
   if (horizontalScrollTween) {
     horizontalScrollTween.scrollTrigger?.kill();
     horizontalScrollTween.kill();
@@ -500,6 +504,9 @@ onUnmounted(() => {
     }
 
     .all-works-btn {
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
       display: inline-flex;
       align-items: center;
       gap: 0.6rem;
@@ -512,16 +519,34 @@ onUnmounted(() => {
       color: var(--color-ink);
       cursor: pointer;
       white-space: nowrap;
-      transition: all $transition-fast;
+      transition: color 0.45s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.45s ease;
+
+      // Liquid ink dome rising smoothly from bottom edge on hover (Jithin RP liquid button fill)
+      &:before {
+        content: "";
+        position: absolute;
+        inset: -10% -20%;
+        background-color: var(--color-ink);
+        border-radius: 50% 50% 0 0 / 60% 60% 0 0;
+        transform: translateY(105%);
+        transition:
+          transform 0.58s cubic-bezier(0.22, 1, 0.36, 1),
+          border-radius 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+        z-index: -1;
+      }
 
       .btn-arrow {
-        transition: transform $transition-fast;
+        transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
       }
 
       &:hover {
-        background-color: var(--color-ink);
         color: var(--color-chalk);
         border-color: var(--color-ink);
+
+        &:before {
+          transform: translateY(0);
+          border-radius: 0;
+        }
 
         .btn-arrow {
           transform: translateX(4px);
@@ -695,7 +720,8 @@ onUnmounted(() => {
             justify-content: center;
           }
 
-          // Floating View Case Study Pill on Hover
+          // Floating View Case Study Pill (shown as fallback on touch / coarse-pointer devices;
+          // desktop fine pointers use the Jithin RP liquid gooey cursor pill instead)
           .hover-action-pill {
             position: absolute;
             bottom: 1.5rem;
@@ -713,6 +739,10 @@ onUnmounted(() => {
             opacity: 0;
             transform: translateY(10px);
             transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+
+            @media (hover: hover) and (pointer: fine) {
+              display: none;
+            }
           }
 
           &:hover {
@@ -791,38 +821,6 @@ onUnmounted(() => {
           padding: 0.35rem 0.75rem;
           border-radius: var(--radius-full);
           border: 1px solid rgba(0, 0, 0, 0.06);
-        }
-      }
-
-      .work-cta-wrap {
-        padding-top: 0.5rem;
-
-        .case-study-action-btn {
-          display: inline-flex;
-          align-items: center;
-          gap: 0.6rem;
-          background-color: var(--color-ink);
-          color: var(--color-chalk);
-          border: none;
-          border-radius: var(--radius-full);
-          padding: 0.875rem 1.65rem;
-          font-size: 0.875rem;
-          font-weight: 500;
-          cursor: pointer;
-          transition: background-color $transition-fast, transform $transition-fast;
-
-          .action-arrow {
-            transition: transform $transition-fast;
-          }
-
-          &:hover {
-            background-color: var(--color-laterite);
-            transform: translateY(-2px);
-
-            .action-arrow {
-              transform: translateX(4px);
-            }
-          }
         }
       }
     }

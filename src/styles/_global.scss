@@ -48,6 +48,34 @@
   --transition-fast: #{$transition-fast};
   --transition-base: #{$transition-base};
   --transition-smooth: #{$transition-smooth};
+
+  // Shared Hero Framing & Unified Header Alignment Tokens
+  --hero-frame-gap: clamp(0.75rem, 1.25vw, 1.25rem);
+  --hero-stage-pad-top: clamp(1rem, 1.6vw, 1.5rem);
+  --hero-stage-pad-x: clamp(1.5rem, 3.5vw, 3.5rem);
+  --hero-nav-spacer-height: 2.625rem;
+}
+
+@media (max-width: 1080px) {
+  :root {
+    --hero-frame-gap: clamp(0.625rem, 1.5vw, 1rem);
+    --hero-stage-pad-top: clamp(1rem, 2vw, 1.5rem);
+    --hero-stage-pad-x: clamp(1.25rem, 3vw, 2.5rem);
+  }
+}
+
+@media (max-width: 720px) {
+  :root {
+    --hero-frame-gap: clamp(0.5rem, 1.8vw, 0.75rem);
+    --hero-stage-pad-top: 1.15rem;
+    --hero-stage-pad-x: 1.15rem;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --hero-nav-spacer-height: 2.375rem;
+  }
 }
 
 *, *::before, *::after {
@@ -70,7 +98,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   line-height: 1.5;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 ::selection {
@@ -144,4 +172,57 @@ img {
   color: var(--color-laterite);
   display: inline-block;
   margin-bottom: 0.75rem;
+}
+
+// Reusable Jithin RP Liquid Rising Dome Pill Button
+.liquid-fill-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  background-color: var(--color-ink);
+  color: var(--color-chalk);
+  border: none;
+  border-radius: var(--radius-full);
+  padding: 0.875rem 1.65rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), color 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -12% -20%;
+    background-color: var(--color-laterite);
+    border-radius: 50% 50% 0 0 / 60% 60% 0 0;
+    transform: translateY(105%);
+    transition:
+      transform 0.58s cubic-bezier(0.22, 1, 0.36, 1),
+      border-radius 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: -1;
+  }
+
+  .btn-arrow {
+    display: inline-block;
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  &:hover {
+    transform: translateY(-2px);
+    color: #FFFFFF;
+
+    &::before {
+      transform: translateY(0);
+      border-radius: 0;
+    }
+
+    .btn-arrow {
+      transform: translateX(4px);
+    }
+  }
 }

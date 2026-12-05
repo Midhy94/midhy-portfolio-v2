@@ -16,8 +16,8 @@
         :intro="false"
       />
 
-      <!-- Embedded Navbar inside the top of the dark hero card stage -->
-      <SiteHeader :mode="computedMode" :is-loaded="true" :embedded="true" />
+      <!-- Preserves exact top spacing for the unified SiteHeader anchored at top of hero -->
+      <div class="hero-nav-spacer" aria-hidden="true" />
 
       <!-- Inner Page Bespoke Content Slot -->
       <div class="inner-hero-content" :class="contentClass">
@@ -29,9 +29,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { usePortfolioMode } from '@/composables/usePortfolioMode';
 import Grainient from '@/components/common/Grainient.vue';
-import SiteHeader from '@/components/common/SiteHeader.vue';
 
 interface Props {
   mode?: 'personal' | 'works';
@@ -59,8 +57,6 @@ const DEFAULT_INNER_COLORS = [
   '#000000'
 ];
 
-const { mode: activeMode } = usePortfolioMode();
-const computedMode = computed(() => props.mode || activeMode.value);
 const activeColors = computed(() => props.colors || DEFAULT_INNER_COLORS);
 </script>
 
@@ -68,16 +64,21 @@ const activeColors = computed(() => props.colors || DEFAULT_INNER_COLORS);
 @use '@/styles/variables' as *;
 
 .inner-hero-stage {
-  --hero-frame-gap: clamp(0.75rem, 1.25vw, 1.25rem);
-
   position: relative;
-  z-index: 70;
+  z-index: 2;
   width: 100%;
   margin: 0;
   background-color: var(--color-paper);
   // Identical 4-sided whitespace framing around the hero stage matching Home
   padding: var(--hero-frame-gap);
   box-sizing: border-box;
+
+  .hero-nav-spacer {
+    height: var(--hero-nav-spacer-height);
+    width: 100%;
+    flex-shrink: 0;
+    pointer-events: none;
+  }
 
   .hero-card-stage {
     position: relative;
@@ -92,8 +93,8 @@ const activeColors = computed(() => props.colors || DEFAULT_INNER_COLORS);
     // Deep obsidian espresso fallback behind the WebGL shader canvas
     background-color: #090605;
 
-    // Left and right padding matches PersonalHero exactly: clamp(1.5rem, 3.5vw, 3.5rem)
-    padding: clamp(1rem, 1.6vw, 1.5rem) clamp(1.5rem, 3.5vw, 3.5rem) clamp(2.25rem, 3.6vw, 3.25rem);
+    // Left, right & top padding match PersonalHero via shared root hero tokens
+    padding: var(--hero-stage-pad-top) var(--hero-stage-pad-x) clamp(2.25rem, 3.6vw, 3.25rem);
     display: flex;
     flex-direction: column;
     justify-content: flex-start;

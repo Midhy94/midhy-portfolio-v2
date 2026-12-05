@@ -29,11 +29,14 @@
     <!-- Deep-dive About Statement -->
     <PersonalAbout />
 
-    <!-- Dark Career Timeline: Fourteen Years, Five Teams -->
+    <!-- Dark Career Timeline: 10+ Years, Four Teams -->
     <PersonalCareer />
 
     <!-- Capabilities & Tool Matrix -->
     <PersonalCapabilities />
+
+    <!-- Achievements, Education, Certifications & Languages -->
+    <PersonalCredentials />
   </div>
 </template>
 
@@ -43,6 +46,7 @@ import InnerHeroStage from '@/components/common/InnerHeroStage.vue';
 import PersonalAbout from '@/components/personal/PersonalAbout.vue';
 import PersonalCareer from '@/components/personal/PersonalCareer.vue';
 import PersonalCapabilities from '@/components/personal/PersonalCapabilities.vue';
+import PersonalCredentials from '@/components/personal/PersonalCredentials.vue';
 </script>
 
 <style scoped lang="scss">

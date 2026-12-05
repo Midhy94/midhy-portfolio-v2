@@ -4,7 +4,13 @@ import type {
   PhilosophyPrinciple,
   CapabilityGroup,
   ToolCategory,
-  MetricItem
+  MetricItem,
+  IdentityGalleryFrame,
+  IdentityHighlight,
+  AchievementItem,
+  EducationItem,
+  CertificationItem,
+  LanguageItem
 } from '@/types/portfolio';
 
 export const HERO_STAGE_PALETTES = {
@@ -29,23 +35,24 @@ export const HERO_STAGE_PALETTES = {
 
 export const PERSONAL_CONTENT = {
   hero: {
-    greeting: "Hey, I'm a",
-    roleLine1: 'Creative',
-    roleLine2: 'Director',
+    greeting: "Hey, I'm a Senior",
+    roleLine1: 'Product',
+    roleLine2: 'Designer',
     statementTitle: 'Great design should feel invisible.',
-    statementDesc: 'From strategy to interface, I build digital products and brands that connect, convert, and scale.',
+    statementDesc:
+      '10+ years designing across fintech, SaaS, and hospitality — pairing user-centered strategy with design systems and AI-assisted vibe coding.',
     pillars: [
-      { number: '#01', label: 'Brand & UX Strategy' },
-      { number: '#02', label: 'Brand Identity & Systems' },
-      { number: '#03', label: 'UI/UX & Design Systems' },
-      { number: '#04', label: 'Creative Direction' },
+      { number: '#01', label: 'Product & UX Design' },
+      { number: '#02', label: 'AI-Assisted Design & Dev' },
+      { number: '#03', label: 'Design Systems & Tokens' },
+      { number: '#04', label: 'Web & Vibe Coding' }
     ],
-    overline: 'PRODUCT DESIGNER / INDIA',
+    overline: 'SENIOR UI/UX & PRODUCT DESIGNER / KERALA, INDIA',
     headlineStart: 'Designing digital',
     headlineMiddle: 'experiences with',
-    headlineEnd: 'clarity, craft, and',
-    headlineAccent: 'curiosity.',
-    bio: "I'm Midhun — over a decade of product design spanning fintech, healthcare, and enterprise. I help teams get from vague concepts to shipped products that work.",
+    headlineEnd: 'clarity, systems, and',
+    headlineAccent: 'AI-assisted craft.',
+    bio: "I'm Midhun — Senior UI/UX & Product Designer with 10+ years of experience delivering digital products across fintech, SaaS, and hospitality, pairing UX research with AI-assisted workflows.",
     primaryCta: 'Explore my work →',
     secondaryCta: 'Read my CV',
     resumeUrl: '/Midhun_M_Resume.pdf',
@@ -53,8 +60,8 @@ export const PERSONAL_CONTENT = {
     portraitTag: 'Senior UI/UX & Product Designer'
   },
   statement: {
-    text: 'We believe the strongest digital brands are built through *strategy,* not just aesthetics. Every interface is designed to capture attention, inspire action, and create lasting business *growth.*',
-    tagline: 'Performance-driven design & strategy, from vision to execution. Built for ambitious digital brands.'
+    text: 'We believe the strongest digital products are built through *research,* not just aesthetics. Every interface is designed to remove friction, clarify complex flows, and create lasting business *impact.*',
+    tagline: 'User-centered UI/UX, scalable design systems, and AI-assisted design-to-code from idea to production.'
   },
   philosophy: {
     sectionTag: '01 / PHILOSOPHY',
@@ -88,47 +95,59 @@ export const PERSONAL_CONTENT = {
   },
   career: {
     sectionTag: '02 / CAREER',
-    pixelTitle: 'Fourteen years, Five teams.',
+    pixelTitle: 'Ten+ years, Four teams.',
     milestones: [
       {
-        id: 'malabar',
-        company: 'Malabar Gold & Diamonds',
-        period: 'Nov 2024 – Present',
-        role: 'Senior UI/UX & Product Designer',
-        description: 'Leading digital product design and luxury retail e-commerce experiences across global omnichannel touchpoints. Crafting scalable UI architectures, design systems, and modern customer journeys.',
-        highlights: ['Omnichannel luxury e-commerce', 'Design systems & component architecture', 'AI-accelerated prototyping']
-      },
-      {
         id: 'techgentsia',
-        company: 'Techgentsia',
-        period: '2020 – Nov 2024',
-        role: 'Senior UI/UX & Product Designer',
-        description: 'Led end-to-end UX/UI for enterprise web & mobile platforms. Scaled design systems reducing frontend delivery time by 25%. Spearheaded AI-assisted design-to-code workflows.',
-        highlights: ['500K+ European payment platform', 'Multi-brand design system governance', 'Vibe coding & AI prototyping']
+        company: 'Techgentsia Software Technologies',
+        period: '2020 – Present',
+        role: 'UI, UX, Product Designer',
+        description:
+          'Lead end-to-end UI/UX and product design across web and mobile platforms—conducting qualitative user research, interviews, and usability testing, governing scalable design systems that cut frontend dev time by 25%, and integrating AI coding agents and vibe-coding workflows into WCAG-aligned production handoff.',
+        highlights: [
+          '500K+ European payment platform',
+          '25% faster frontend delivery',
+          'AI-assisted & vibe-coding workflows'
+        ]
       },
       {
         id: 'sasp',
         company: 'SASP',
         period: '2019 – 2020',
         role: 'Web Designer',
-        description: 'Designed responsive digital platforms, cross-browser architectures, and high-fidelity interactive prototypes aligned with brand strategies.',
-        highlights: ['Performance & viewport optimization', 'Interactive client prototypes']
+        description:
+          'Designed and delivered responsive, brand-aligned websites from wireframes, high-fidelity mockups, and interactive prototypes through performance optimization, cross-browser QA, and live CMS administration.',
+        highlights: [
+          'Responsive websites & prototypes',
+          'Page speed & multi-device optimization',
+          'CMS administration & client approvals'
+        ]
       },
       {
         id: 'opesmount',
-        company: 'Opesmount',
+        company: 'Opesmount Technologies',
         period: '2016 – 2019',
         role: 'UI / UX Designer',
-        description: 'Delivered user-centered solutions across multiple concurrent SaaS projects. Built component libraries and championed usability testing.',
-        highlights: ['Design system & style guides', 'Collaborative developer handoff']
+        description:
+          'Managed and executed UI/UX deliverables across concurrent digital projects, developed multi-brand design systems, component libraries, and style guides, and partnered with engineers to balance technical feasibility with business goals.',
+        highlights: [
+          'Multi-brand design systems & style guides',
+          'Component libraries across products',
+          'Stakeholder & client UX alignment'
+        ]
       },
       {
         id: 'rendeztech',
         company: 'Rendeztech',
         period: '2012 – 2015',
         role: 'Junior Webdesigner',
-        description: 'Designed structured web layouts, visual interfaces, graphic assets, and cross-browser responsive viewport validation.',
-        highlights: ['Layout fundamentals', 'SEO-conscious interface design']
+        description:
+          'Designed structured, aesthetic web page layouts aligned with brand guidelines and briefs, optimized interface graphics for Search Engine Optimization (SEO), and ran cross-browser compatibility and responsive viewport validation.',
+        highlights: [
+          'Structured brand-aligned layouts',
+          'SEO-conscious web graphics',
+          'Cross-browser & responsive QA'
+        ]
       }
     ] as CareerMilestone[]
   },
@@ -136,55 +155,135 @@ export const PERSONAL_CONTENT = {
     sectionTag: '03 / CAPABILITIES',
     groups: [
       {
-        category: 'Product & UX design',
-        details: 'User research, wireframes, user flows, journey mapping, usability testing'
+        category: 'AI-Assisted Design & Dev',
+        details:
+          'AI-assisted UI/UX, website development, vibe coding, AI design-to-code, prompt-based UI generation, rapid prototyping, AI visual/image/video workflows'
       },
       {
-        category: 'UI & visual systems',
-        details: 'Interface design, typography, color systems, design tokens'
+        category: 'Product & UX Design',
+        details:
+          'User research, interviews, usability testing, personas, journey mapping, user flows, wireframing, information architecture, UX strategy, WCAG accessibility'
       },
       {
-        category: 'Design systems & prototyping',
-        details: 'Figma variables, component libraries, interactive prototypes'
+        category: 'Design Systems & Visual',
+        details:
+          'Design systems, component libraries, design tokens, style guides, design docs, responsive & mobile-first UI, branding, marketing & presentation design'
       },
       {
-        category: 'AI-assisted design & build',
-        details: 'Rapid prototyping with AI, LLM prompting for design, full-stack prototyping'
-      },
-      {
-        category: 'Collaboration & handoff',
-        details: 'Design-to-code alignment, developer documentation, design QA'
+        category: 'Web & Digital',
+        details:
+          'HTML5, CSS3, JavaScript, responsive web design, SEO-aware design, cross-browser compatibility, performance optimization, inspect-ready handoff'
       }
     ] as CapabilityGroup[],
     toolColumns: [
       {
         title: 'DESIGN',
-        items: ['Figma', 'Adobe Creative Suite', 'Sketch']
+        items: ['Figma', 'Sketch', 'InVision', 'Adobe Photoshop', 'Adobe Illustrator', 'Adobe InDesign']
       },
       {
-        title: 'AI TOOLS',
-        items: ['ChatGPT', 'Claude', 'Cursor']
+        title: 'WEB & SYSTEMS',
+        items: ['HTML5', 'CSS3', 'JavaScript', 'Design Tokens', 'Component Libraries', 'WCAG Accessibility']
       },
       {
-        title: 'DEV & CODE',
-        items: ['Antigravity', 'Google Stitch', 'Vue 3 / TypeScript']
+        title: 'PRIMARY AI TOOLS',
+        items: ['Antigravity', 'Claude', 'Cursor', 'ChatGPT', 'Google Flow', 'Google Stitch']
+      },
+      {
+        title: 'AI ECOSYSTEM',
+        items: ['Figma Make & v0', 'Lovable & Framer', 'Relume & Uizard', 'Adobe Firefly', 'Midjourney & Recraft', 'Anima']
       }
     ] as ToolCategory[]
   },
   metrics: [
     {
       value: '500K+',
-      label: 'active users on fintech platform'
+      label: 'users across Europe on online payment platform'
     },
     {
       value: '40%',
-      label: 'reduction in booking drop-offs through UX redesign'
+      label: 'reduction in customer drop-offs on hospitality ordering flow'
     },
     {
       value: '25%',
-      label: 'faster dev handoff via unified design system'
+      label: 'reduction in frontend development time via design systems'
     }
   ] as MetricItem[],
+  identity: {
+    sectionTag: 'ABOUT ME · ALAPPUZHA, INDIA',
+    headlineStart: 'From a blank screen in 2012',
+    headlineAccent: 'to AI-assisted product craft.',
+    frames: [
+      {
+        id: 'portrait-front',
+        image: '/images/designer-portrait-legacy.png',
+        alt: 'Midhun M. portrait in black outerwear with halftone monochrome finish',
+        tag: '01 · MIDHUN M.',
+        caption: 'Senior UI/UX & Product Designer',
+        tint: 'halftone',
+        focus: 'center 16%'
+      },
+      {
+        id: 'paper-wireframes',
+        image: 'https://images.unsplash.com/photo-1581291518857-4e27b48ff24e?auto=format&fit=crop&w=720&q=82',
+        alt: 'Hand-drawn UX flows and wireframes sketched on paper before Figma',
+        tag: '02 · USER FLOWS',
+        caption: 'Research & wireframes before UI',
+        tint: 'warm',
+        focus: 'center center'
+      },
+      {
+        id: 'studio-monolith',
+        image: '/images/designer-portrait-solid-dark.png',
+        alt: 'Midhun M. seated in a studio portrait',
+        tag: '03 · PERSPECTIVE',
+        caption: '10+ years · 4 product teams',
+        tint: 'mono',
+        focus: 'center 14%'
+      },
+      {
+        id: 'build-in-code',
+        image: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=720&q=82',
+        alt: 'Frontend codebase and AI vibe-coding workflow on screen',
+        tag: '04 · VIBE CODING',
+        caption: 'Design-to-code & AI agents',
+        tint: 'editorial',
+        focus: 'center center'
+      }
+    ] as IdentityGalleryFrame[],
+    leadColumn:
+      "I started as a junior web designer at Rendeztech back in 2012. Four teams and over a decade later, my favorite part of the job is still turning complicated journeys into clear, accessible products.",
+    detailColumnPrimary:
+      "I'm Midhun — based in Alappuzha, Kerala. Across ten-plus years at Rendeztech, Opesmount Technologies, SASP, and Techgentsia Software Technologies, I've designed European payment flows for 500K+ users, cut hospitality ordering drop-offs by 40%, and built design systems that accelerated frontend delivery by 25%.",
+    detailColumnSecondary:
+      "Today I bridge end-to-end UX research and WCAG-aligned interface systems with AI-assisted workflows and vibe coding — partnering closely with frontend engineers, clients, and executive leadership using Figma, Antigravity, Claude, and Cursor.",
+    storyCtaLabel: 'Read full résumé & timeline (2012–Present)',
+    highlights: [
+      {
+        id: 'fintech-commendation',
+        icon: 'award',
+        title: '500K+ European Users',
+        subtitle: 'Formal client commendation'
+      },
+      {
+        id: 'hospitality-ceo',
+        icon: 'compass',
+        title: '40% Drop-Off Cut',
+        subtitle: 'CEO recognition · Hospitality UX'
+      },
+      {
+        id: 'systems-velocity',
+        icon: 'layers',
+        title: '25% Faster Dev Time',
+        subtitle: 'Scalable design systems'
+      },
+      {
+        id: 'ai-prototyping',
+        icon: 'terminal',
+        title: 'AI & Vibe Coding',
+        subtitle: 'Antigravity, Claude & Cursor'
+      }
+    ] as IdentityHighlight[]
+  },
   legacy: {
     sectionTag: '02 — LEGACY',
     headlinePart1: 'We leave more than deliverables —',
@@ -210,8 +309,94 @@ export const PERSONAL_CONTENT = {
   },
   about: {
     sectionTag: '04 / ABOUT',
-    lead: 'I’ve been designing for screens since 2012 — long enough to see tools change many times, and to know that the essentials stay the same.',
-    paragraph: "Who is this for? What are they trying to get done? Why isn't it working now? I like problems that don't have an obvious answer yet, and I like working in teams where the designers and developers share a common vocabulary. AI has become a central part of how I explore and prototype quickly, but design judgment and human empathy remain the filter for everything I ship."
+    lead: 'Multidisciplinary Senior UI/UX & Product Designer with 10+ years of experience delivering digital products across fintech, SaaS, and hospitality.',
+    paragraph:
+      "Across the end-to-end product lifecycle—user research, interviews, usability testing, journey mapping, wireframing, and high-fidelity UI systems—my focus stays grounded in real user behavior and WCAG-aligned accessibility. Today I combine design thinking with hands-on AI-assisted website development, vibe coding, and design-to-code workflows alongside frontend engineers and executive leadership."
+  },
+  credentials: {
+    achievements: [
+      {
+        id: 'eu-payment',
+        metric: '500K+ Users',
+        title: 'European Payment Platform',
+        detail: 'Designed an online payment platform used across Europe, conceptualizing UI/UX architecture from the initial wireframe stage.'
+      },
+      {
+        id: 'hospitality-ux',
+        metric: '40% Drop-off Cut',
+        title: 'Hospitality UX Optimization',
+        detail: "Reduced customer drop-offs through UX improvements and ordering flow redesign for a hotel's online menu platform."
+      },
+      {
+        id: 'design-system',
+        metric: '25% Faster Dev',
+        title: 'Design System Development',
+        detail: 'Built and scaled a reusable design system and component library, cutting frontend development time by 25%.'
+      },
+      {
+        id: 'eu-commendation',
+        metric: 'Client Award',
+        title: 'European Client Commendation',
+        detail: 'Received formal recognition from a European client for wireframe-to-UI architecture on an online payment application.'
+      },
+      {
+        id: 'ceo-recognition',
+        metric: 'CEO Award',
+        title: 'CEO Recognition (Hospitality)',
+        detail: 'Received special recognition and notable rewards from the hotel CEO for developing an innovative online menu platform.'
+      },
+      {
+        id: 'duolingo-english',
+        metric: '110 Score',
+        title: 'Duolingo English Proficiency',
+        detail: 'Achieved a Duolingo English proficiency test score of 110 (Upper Intermediate B2).'
+      }
+    ] as AchievementItem[],
+    education: [
+      {
+        id: 'bcom',
+        degree: 'Bachelor of Commerce (B.Com)',
+        institution: 'M.G University',
+        year: '2016'
+      },
+      {
+        id: 'diploma-web',
+        degree: 'Diploma in Web Designing',
+        institution: 'G-Tech',
+        year: '2013'
+      },
+      {
+        id: 'hse',
+        degree: 'Higher Secondary Education',
+        institution: 'Technical Higher Secondary School, Cherthala',
+        year: '2012'
+      }
+    ] as EducationItem[],
+    certifications: [
+      {
+        id: 'google-ux',
+        title: 'Foundations of UX Design by Google',
+        issuer: 'Google UX Design Professional Certificate',
+        status: 'Completed'
+      },
+      {
+        id: 'meta-uxui',
+        title: 'Principles of UX/UI Design',
+        issuer: 'Meta',
+        status: 'In Progress'
+      },
+      {
+        id: 'product-leaders',
+        title: 'Developing Innovative Ideas for Product Leaders',
+        issuer: 'Product Leadership',
+        status: 'In Progress'
+      }
+    ] as CertificationItem[],
+    languages: [
+      { name: 'English', proficiency: 'Upper Intermediate (B2)' },
+      { name: 'Hindi', proficiency: 'Intermediate (B1)' },
+      { name: 'Tamil', proficiency: 'Beginner (A1)' }
+    ] as LanguageItem[]
   }
 };
 
@@ -557,13 +742,11 @@ export const FOOTER_CONTENT = {
   phone: '+91 8921089470',
   location: 'Alappuzha, Kerala, India',
   socials: [
-    { label: 'Instagram', href: 'https://instagram.com' },
-    { label: 'YouTube', href: 'https://youtube.com' },
     { label: 'LinkedIn', href: 'https://linkedin.com/in/mnairmidhun' },
-    { label: 'Tiktok', href: 'https://tiktok.com' },
-    { label: 'X (Twitter)', href: 'https://x.com' }
+    { label: 'Behance', href: 'https://www.behance.net' },
+    { label: 'Dribbble', href: 'https://dribbble.com' }
   ],
-  copyright: '© 2024 Midhun M.',
-  roleLabel: 'Product Designer'
+  copyright: '© 2026 Midhun M.',
+  roleLabel: 'Senior UI/UX & Product Designer'
 };
 

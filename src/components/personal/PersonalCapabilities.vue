@@ -151,7 +151,7 @@ const capData = PERSONAL_CONTENT.capabilities;
 
     .tools-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 2rem;
       padding-top: 1rem;
 
@@ -178,6 +178,17 @@ const capData = PERSONAL_CONTENT.capabilities;
             font-weight: 500;
           }
         }
+      }
+    }
+  }
+}
+
+@media (max-width: 1080px) {
+  .personal-capabilities {
+    .capabilities-content {
+      .tools-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.75rem 2rem;
       }
     }
   }

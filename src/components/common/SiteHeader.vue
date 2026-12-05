@@ -2,22 +2,20 @@
   <header
     class="header"
     :class="{
-      'header--embedded': embedded,
-      'header--stuck': !embedded && isScrolled,
-      'header--hidden': !embedded && isHidden,
-      'header--over-dark': embedded || isOverDark,
+      'header--compact': isCompact,
       'header--menu-open': isMenuOpen
     }"
     role="banner"
   >
     <div class="header__bar">
-      <!-- Left: Brand Logo -->
+      <!-- Left: Brand Logo (Cross-morphs smoothly from Midhun. to compact Mi. on scroll) -->
       <div class="header__start">
         <RouterLink
           :to="currentMode === 'works' ? '/work' : '/'"
           class="header__logo"
           :class="{ 'header__logo--enter': isLoaded }"
           aria-label="Midhun M. — Home"
+          @click="handleLogoClick"
         >
           <!-- Full Wordmark Logo from Logo.svg for Normal State -->
           <svg
@@ -62,6 +60,9 @@
           </svg>
         </RouterLink>
       </div>
+
+      <!-- Hairline divider smoothly reveals as navbar shrinks into the centered pill -->
+      <span class="header__divider" aria-hidden="true" />
 
       <!-- Right: Work and Profile switch toggle button + 3-Slash Menu Toggle -->
       <div class="header__end">
@@ -193,14 +194,14 @@
                         </span>
                       </a>
                       <a
-                        href="https://github.com/midhun-m"
+                        href="https://www.behance.net"
                         target="_blank"
                         rel="noopener noreferrer"
                         @click="closeMenu"
                       >
                         <span class="meta-roller">
-                          <span class="meta-line line--default">GitHub</span>
-                          <span class="meta-line line--hover" aria-hidden="true">GitHub</span>
+                          <span class="meta-line line--default">Behance</span>
+                          <span class="meta-line line--hover" aria-hidden="true">Behance</span>
                         </span>
                       </a>
                       <a
@@ -214,17 +215,6 @@
                           <span class="meta-line line--hover" aria-hidden="true">Dribbble</span>
                         </span>
                       </a>
-                      <a
-                        href="https://x.com"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        @click="closeMenu"
-                      >
-                        <span class="meta-roller">
-                          <span class="meta-line line--default">X (Twitter)</span>
-                          <span class="meta-line line--hover" aria-hidden="true">X (Twitter)</span>
-                        </span>
-                      </a>
                     </div>
                   </div>
 
@@ -233,9 +223,9 @@
                     <div class="meta-info">
                       <div class="status-indicator">
                         <span class="status-pulse" aria-hidden="true" />
-                        <span class="status-label">Available for Q4</span>
+                        <span class="status-label">Open to opportunities</span>
                       </div>
-                      <p class="meta-location">Bengaluru, IN (Remote)</p>
+                      <p class="meta-location">Alappuzha, Kerala, IN</p>
                       <button
                         type="button"
                         class="meta-email-action"
@@ -273,21 +263,25 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted, nextTick, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { useSmoothScroll } from '@/composables/useSmoothScroll';
 import type { PortfolioMode } from '@/types/portfolio';
+
+gsap.registerPlugin(ScrollTrigger);
 
 const route = useRoute();
 const router = useRouter();
+const { scrollTo } = useSmoothScroll();
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     mode?: PortfolioMode;
     isLoaded?: boolean;
-    embedded?: boolean;
   }>(),
   {
     mode: 'personal',
-    isLoaded: true,
-    embedded: false
+    isLoaded: true
   }
 );
 
@@ -311,11 +305,20 @@ const switchMode = (target: PortfolioMode) => {
   }
 };
 
-const isScrolled = ref(false);
-const isHidden = ref(false);
-const isOverDark = ref(false);
+const SHRINK_SCROLL_THRESHOLD = 20;
+
+const isCompact = ref(false);
 const isMenuOpen = ref(false);
 const menuContainerRef = ref<HTMLElement | null>(null);
+let headerScrollTrigger: ScrollTrigger | null = null;
+
+const handleLogoClick = () => {
+  closeMenu();
+  const targetPath = currentMode.value === 'works' ? '/work' : '/';
+  if (route.path === targetPath) {
+    scrollTo(0);
+  }
+};
 
 const copied = ref(false);
 let copyTimeout: number | null = null;
@@ -333,9 +336,6 @@ const handleCopyEmail = async () => {
   }
 };
 
-let lastScrollY = typeof window !== 'undefined' ? Math.max(0, window.scrollY) : 0;
-const scrollThreshold = 90;
-
 const toggleMenu = (event?: MouseEvent | TouchEvent) => {
   if (event) {
     event.stopPropagation?.();
@@ -349,92 +349,9 @@ const closeMenu = () => {
   isMenuOpen.value = false;
 };
 
-/**
- * Automatically inspects whether the section behind the header is dark or light,
- * and handles smart hide/reveal on scroll with easing.
- */
-const updateHeaderAppearance = () => {
-  if (props.embedded) {
-    isOverDark.value = true;
-    return;
-  }
-
-  const scrollY = Math.max(0, window.scrollY);
-  isScrolled.value = scrollY > 15;
-
-  // Smart Hide on Scroll Down / Reveal on Scroll Up
-  if (!isMenuOpen.value) {
-    if (scrollY <= scrollThreshold) {
-      isHidden.value = false;
-    } else {
-      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      if (scrollY < maxScroll) {
-        const delta = scrollY - lastScrollY;
-        if (delta > 8) {
-          isHidden.value = true;
-        } else if (delta < -6) {
-          isHidden.value = false;
-        }
-      }
-    }
-  } else {
-    isHidden.value = false;
-  }
-  lastScrollY = scrollY;
-
-  // Check any elements designated as dark sections (or footer / dark containers)
-  const headerHeight = 72;
-  const darkElements = document.querySelectorAll(
-    '[data-theme="dark"], .dark-section, .hero--dark, .site-footer, [data-dark="true"]'
-  );
-
-  let overlappingDark = false;
-  darkElements.forEach((el) => {
-    // Ignore overlay components such as page-loader, drawer, modal
-    if (el.closest('.page-loader') || el.closest('.drawer') || el.closest('.modal')) {
-      return;
-    }
-    const rect = el.getBoundingClientRect();
-    if (rect.top <= headerHeight && rect.bottom >= 0) {
-      overlappingDark = true;
-    }
-  });
-
-  // Dynamic luminance detection from element directly under header ONLY when scrolled
-  if (!overlappingDark && scrollY > 20) {
-    try {
-      const sampleX = window.innerWidth / 2;
-      const sampleY = 36;
-      const elements = document.elementsFromPoint(sampleX, sampleY);
-      const target = elements.find((el) => 
-        !el.closest('.header') &&
-        !el.closest('.page-loader') &&
-        !el.closest('.drawer') &&
-        !el.closest('.modal') &&
-        !el.closest('.portal-switcher')
-      );
-      if (target) {
-        const bg = window.getComputedStyle(target).backgroundColor;
-        const match = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-        if (match) {
-          const r = Number(match[1]);
-          const g = Number(match[2]);
-          const b = Number(match[3]);
-          const a = match[4] !== undefined ? Number(match[4]) : 1;
-          if (a > 0.5) {
-            const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-            if (luma < 90 && luma > 0) {
-              overlappingDark = true;
-            }
-          }
-        }
-      }
-    } catch {
-      // fallback to class detection
-    }
-  }
-
-  isOverDark.value = overlappingDark;
+const syncHeaderState = () => {
+  if (isMenuOpen.value) return;
+  isCompact.value = Math.max(0, window.scrollY) >= SHRINK_SCROLL_THRESHOLD;
 };
 
 const handleClickOutside = (event: MouseEvent) => {
@@ -475,28 +392,45 @@ watch(isMenuOpen, (isOpen) => {
   }
 });
 
-watch(() => props.isLoaded, () => {
-  nextTick(() => updateHeaderAppearance());
-});
-
 watch(() => route.path, () => {
-  nextTick(() => updateHeaderAppearance());
+  closeMenu();
+  nextTick(() => {
+    syncHeaderState();
+    ScrollTrigger.refresh();
+  });
 });
 
 onMounted(() => {
-  window.addEventListener('scroll', updateHeaderAppearance, { passive: true });
-  window.addEventListener('resize', updateHeaderAppearance, { passive: true });
+  headerScrollTrigger = ScrollTrigger.create({
+    id: 'site-header-shrink',
+    start: SHRINK_SCROLL_THRESHOLD,
+    end: 'max',
+    onEnter: () => {
+      if (!isMenuOpen.value) isCompact.value = true;
+    },
+    onLeaveBack: () => {
+      if (!isMenuOpen.value) isCompact.value = false;
+    },
+    onRefresh: (self) => {
+      if (!isMenuOpen.value) isCompact.value = self.scroll() >= SHRINK_SCROLL_THRESHOLD;
+    }
+  });
+
+  window.addEventListener('scroll', syncHeaderState, { passive: true });
+  window.addEventListener('resize', syncHeaderState, { passive: true });
   window.addEventListener('click', handleClickOutside);
   window.addEventListener('keydown', handleKeydown);
-  updateHeaderAppearance();
+  syncHeaderState();
 });
 
 onUnmounted(() => {
   if (copyTimeout) clearTimeout(copyTimeout);
+  headerScrollTrigger?.kill();
+  headerScrollTrigger = null;
   document.body.classList.remove('menu-is-open');
   document.body.style.overflow = '';
-  window.removeEventListener('scroll', updateHeaderAppearance);
-  window.removeEventListener('resize', updateHeaderAppearance);
+  window.removeEventListener('scroll', syncHeaderState);
+  window.removeEventListener('resize', syncHeaderState);
   window.removeEventListener('click', handleClickOutside);
   window.removeEventListener('keydown', handleKeydown);
 });
@@ -506,220 +440,262 @@ onUnmounted(() => {
 @use '@/styles/variables' as *;
 
 .header {
-  position: sticky;
+  position: fixed;
   top: 0;
-  z-index: 60;
+  left: 0;
   width: 100%;
+  z-index: 85;
   pointer-events: none;
-  color: var(--color-ink);
-  transform: translateY(0);
-  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
-              color 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform;
-
-  // Embedded mode: sits natively inside the hero card stage
-  &--embedded {
-    position: relative !important;
-    top: auto !important;
-    transform: none !important;
-    width: 100%;
-    pointer-events: auto;
-    z-index: 25;
-
-    &:before {
-      display: none !important;
-    }
-
-    .header__bar {
-      max-width: 100%;
-      padding: 0.125rem clamp(0rem, 4vw, 0rem);
-    }
-  }
-
-  // Smart Scroll: slide up out of view when scrolling down
-  &--hidden {
-    transform: translateY(calc(-100% - 4rem));
-    pointer-events: none !important;
-
-    &:before {
-      opacity: 0;
-      visibility: hidden;
-    }
-  }
+  color: #FFFFFF;
+  // Exact top & side inset matching PersonalHero & InnerHeroStage containers
+  padding:
+    calc(var(--hero-frame-gap) + var(--hero-stage-pad-top))
+    calc(var(--hero-frame-gap) + var(--hero-stage-pad-x))
+    0;
+  box-sizing: border-box;
+  transition: padding-top 0.6s cubic-bezier(0.22, 0.61, 0.36, 1);
 
   &--menu-open {
-    z-index: 100;
-    transform: translateY(0) !important;
-    pointer-events: auto !important;
+    z-index: 110;
 
     .header__toggle {
       color: #FFFFFF !important;
     }
   }
 
-  // Progressive gradient fade background that blends into page background only when scrolled
-  &:before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto 0;
+  .header__bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
     width: 100%;
-    height: 5rem;
-    opacity: 0;
-    background: linear-gradient(180deg,
-      #F6F5F2 0%,
-      #F6F5F2 35%,
-      rgba(246, 245, 242, 0.95) 45%,
-      rgba(246, 245, 242, 0.82) 55%,
-      rgba(246, 245, 242, 0.64) 65%,
-      rgba(246, 245, 242, 0.42) 75%,
-      rgba(246, 245, 242, 0.22) 84%,
-      rgba(246, 245, 242, 0.08) 92%,
-      rgba(246, 245, 242, 0) 100%
-    );
-    pointer-events: none;
-    z-index: 0;
-    transition: opacity 0.3s ease;
+    max-width: 100%;
+    height: 42px;
+    margin: 0 auto;
+    padding: 2px 0;
+    border-radius: 9999px;
+    z-index: 10;
+    pointer-events: auto;
+    box-sizing: border-box;
+    transition:
+      max-width 0.65s cubic-bezier(0.22, 0.61, 0.36, 1),
+      height 0.55s cubic-bezier(0.22, 0.61, 0.36, 1),
+      padding 0.55s cubic-bezier(0.22, 0.61, 0.36, 1);
+
+    // Frosted obsidian glass pill rendered on ::before so child .header__panel keeps its own backdrop-filter context
+    &:before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      opacity: 0;
+      transform: scale(1.015);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 100%),
+        rgba(20, 18, 16, 0.8);
+      backdrop-filter: blur(24px) saturate(170%);
+      -webkit-backdrop-filter: blur(24px) saturate(170%);
+      border: 0.5px solid rgba(255, 255, 255, 0.22);
+      box-shadow:
+        0 14px 36px -8px rgba(0, 0, 0, 0.34),
+        0 4px 12px -2px rgba(0, 0, 0, 0.18),
+        inset 0 1px 1px 0 rgba(255, 255, 255, 0.18);
+      pointer-events: none;
+      z-index: -1;
+      transition:
+        opacity 0.45s cubic-bezier(0.22, 0.61, 0.36, 1),
+        transform 0.55s cubic-bezier(0.22, 0.61, 0.36, 1);
+    }
   }
 
-  &--stuck {
-    &:before {
-      opacity: 1;
+  .header__divider {
+    width: 0;
+    height: 18px;
+    margin-left: 0;
+    margin-right: auto;
+    background: rgba(255, 255, 255, 0.16);
+    opacity: 0;
+    flex-shrink: 0;
+    transition:
+      width 0.4s cubic-bezier(0.22, 0.61, 0.36, 1),
+      margin-left 0.45s cubic-bezier(0.22, 0.61, 0.36, 1),
+      opacity 0.38s ease 0.14s;
+  }
+
+  // Shrunk Centered Floating Pill State (triggered on scroll)
+  &--compact {
+    padding-top: clamp(0.75rem, 1.5vw, 1.15rem);
+
+    .header__bar {
+      max-width: 17.375rem;
+      height: 44px;
+      padding: 5px 5px 5px 16px;
+
+      &:before {
+        opacity: 1;
+        transform: scale(1);
+      }
     }
 
-    .header__logo {
+    .header__start .header__logo {
+      padding: 0.25rem 0.1rem;
+      margin: -0.25rem -0.1rem;
+
       .header__logo-full {
-        display: none;
+        width: 0;
+        opacity: 0;
+        transform: translateX(-6px) scale(0.86);
+        pointer-events: none;
+        transition:
+          width 0.48s cubic-bezier(0.22, 0.61, 0.36, 1),
+          opacity 0.24s ease,
+          transform 0.4s cubic-bezier(0.22, 0.61, 0.36, 1);
       }
 
       .header__logo-icon {
-        display: block;
+        width: 49px;
+        opacity: 1;
+        transform: scale(1);
+        pointer-events: auto;
+        transition:
+          width 0.52s cubic-bezier(0.22, 0.61, 0.36, 1),
+          opacity 0.36s ease 0.12s,
+          transform 0.48s cubic-bezier(0.22, 0.61, 0.36, 1) 0.08s;
       }
     }
-  }
 
-  // When over dark background or embedded in hero
-  &--over-dark {
-    color: #FFFFFF;
-
-    &.header--stuck:before {
+    .header__divider {
+      width: 1px;
+      margin-left: 0.65rem;
       opacity: 1;
-      background: linear-gradient(180deg,
-        #141210 0%,
-        #141210 35%,
-        rgba(20, 18, 16, 0.95) 45%,
-        rgba(20, 18, 16, 0.82) 55%,
-        rgba(20, 18, 16, 0.64) 65%,
-        rgba(20, 18, 16, 0.42) 75%,
-        rgba(20, 18, 16, 0.22) 84%,
-        rgba(20, 18, 16, 0.08) 92%,
-        rgba(20, 18, 16, 0) 100%
-      );
     }
 
-    .header__logo {
-      color: #FFFFFF !important;
-    }
-  }
+    .header__end {
+      gap: 0.375rem;
 
-  // Dynamic light mode adaptation on light canvas (both embedded & floating stuck)
-  &:not(.header--over-dark) {
-    .header__logo {
-      color: var(--color-ink) !important;
-    }
-    .header__switcher {
-      background: rgba(20, 18, 16, 0.05);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid rgba(20, 18, 16, 0.1);
-      box-shadow: none;
+      .header__switcher {
+        height: 34px;
+        padding: 2px;
+        gap: 2px;
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
 
-      .header__switcher-btn {
-        color: var(--color-muted);
-        border: 1px solid transparent;
+        .header__switcher-btn {
+          padding: 0 0.85rem;
+          font-size: 0.78125rem;
+        }
+      }
 
-        &:hover:not(.is-active) {
-          color: var(--color-ink);
-          background: rgba(20, 18, 16, 0.05);
+      .header__menu {
+        position: static;
+
+        .header__toggle {
+          width: 34px;
+          height: 34px;
+          background: rgba(255, 255, 255, 0.08);
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          backdrop-filter: none;
+          -webkit-backdrop-filter: none;
+
+          &--open {
+            background: rgba(255, 255, 255, 0.22);
+            border-color: rgba(255, 255, 255, 0.42);
+          }
         }
 
-        &.is-active {
-          background: #FFFFFF;
-          color: var(--color-ink);
-          font-weight: 600;
-          border: 1px solid rgba(20, 18, 16, 0.08);
-          box-shadow: none;
+        .header__panel {
+          top: calc(100% + 0.65rem);
+          left: 50%;
+          right: auto;
+          transform: translateX(-50%);
+          transform-origin: top center;
+          width: clamp(20.5rem, 88vw, 24rem);
+          background:
+            linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 100%),
+            rgba(18, 16, 14, 0.86);
+          backdrop-filter: blur(36px) saturate(170%);
+          -webkit-backdrop-filter: blur(36px) saturate(170%);
+
+          &.fluid-menu-enter-from {
+            opacity: 0;
+            transform: translateX(-50%) translateY(-8px) scale(0.94);
+          }
+
+          &.fluid-menu-leave-to {
+            opacity: 0;
+            transform: translateX(-50%) translateY(-6px) scale(0.95);
+          }
+
+          .panel__header-spacer {
+            display: none;
+          }
         }
       }
     }
-
-    .header__toggle:not(.header__toggle--open) {
-      background: rgba(20, 18, 16, 0.05);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid rgba(20, 18, 16, 0.1);
-      box-shadow: none;
-      color: var(--color-ink);
-
-      &:hover {
-        background: rgba(20, 18, 16, 0.09);
-        transform: scale(1.05);
-      }
-    }
-  }
-
-  .header__bar {
-    max-width: $layout-max-width;
-    margin: 0 auto;
-    padding: 0.125rem clamp(0rem, 4vw, 0rem);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    position: relative;
-    z-index: 10;
-    pointer-events: auto;
   }
 }
 
-// Left Section: Just the Brand Logo
+// Left Section: Morphing Brand Logo (Midhun. -> Mi.)
 .header__start {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
 
   .header__logo {
-    display: flex;
+    position: relative;
+    display: inline-flex;
     align-items: center;
-    color: var(--color-ink);
+    color: #FFFFFF;
     text-decoration: none;
     padding: 0.25rem 0.35rem;
     margin: -0.25rem -0.35rem;
     border-radius: 8px;
     outline: none;
+    flex-shrink: 0;
 
-    // Full Wordmark Logo (from Logo.svg) for normal state
+    // Full Wordmark Logo (from Logo.svg) for top hero state
     .header__logo-full {
       height: 23px;
-      width: auto;
-      max-width: 150px;
+      width: 145px;
       display: block;
-      overflow: visible;
+      flex-shrink: 0;
+      overflow: hidden;
+      opacity: 1;
+      transform: translateX(0) scale(1);
+      transform-origin: left center;
+      transition:
+        width 0.55s cubic-bezier(0.22, 0.61, 0.36, 1),
+        opacity 0.34s ease 0.1s,
+        transform 0.48s cubic-bezier(0.22, 0.61, 0.36, 1);
 
       .logo-dot {
         fill: #B84A27;
       }
     }
 
-    // Monogram icon (from icon.svg) for compact / sticky header
+    // Monogram icon (from icon.svg) revealed smoothly inside shrunk pill
     .header__logo-icon {
-      height: 22px;
-      width: auto;
-      display: none;
-      overflow: visible;
+      height: 18px;
+      width: 0;
+      aspect-ratio: 754 / 277;
+      display: block;
+      flex-shrink: 0;
+      overflow: hidden;
+      opacity: 0;
+      transform: scale(0.84);
+      transform-origin: left center;
+      pointer-events: none;
+      transition:
+        width 0.5s cubic-bezier(0.22, 0.61, 0.36, 1),
+        opacity 0.24s ease,
+        transform 0.42s cubic-bezier(0.22, 0.61, 0.36, 1);
 
       .logo-dot {
         fill: #B84A27;
       }
     }
-
 
     // Entrance animation when page loads
     &--enter {
@@ -773,6 +749,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  flex-shrink: 0;
+  transition: gap 0.55s cubic-bezier(0.22, 0.61, 0.36, 1);
 
   // Work & Profile Switch Capsule matching the frosted glass reference
   .header__switcher {
@@ -789,7 +767,12 @@ onUnmounted(() => {
     box-shadow: none;
     user-select: none;
     box-sizing: border-box;
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    transition:
+      height 0.5s cubic-bezier(0.22, 0.61, 0.36, 1),
+      padding 0.5s cubic-bezier(0.22, 0.61, 0.36, 1),
+      gap 0.5s cubic-bezier(0.22, 0.61, 0.36, 1),
+      background 0.4s ease,
+      border-color 0.4s ease;
 
     .header__switcher-btn {
       position: relative;
@@ -809,7 +792,13 @@ onUnmounted(() => {
       cursor: pointer;
       outline: none;
       box-sizing: border-box;
-      transition: color 0.22s ease, background 0.22s ease, border-color 0.22s ease, transform 0.15s ease;
+      transition:
+        padding 0.5s cubic-bezier(0.22, 0.61, 0.36, 1),
+        font-size 0.45s cubic-bezier(0.22, 0.61, 0.36, 1),
+        color 0.22s ease,
+        background 0.22s ease,
+        border-color 0.22s ease,
+        transform 0.15s ease;
 
       .switcher-text {
         line-height: 1;
@@ -940,9 +929,9 @@ onUnmounted(() => {
       border-radius: 24px;
       background:
         linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 100%),
-        rgba(20, 18, 16, 0.72);
-      backdrop-filter: blur(32px) saturate(160%);
-      -webkit-backdrop-filter: blur(32px) saturate(160%);
+        rgba(18, 16, 14, 0.86);
+      backdrop-filter: blur(36px) saturate(170%);
+      -webkit-backdrop-filter: blur(36px) saturate(170%);
       border: 0.5px solid rgba(255, 255, 255, 0.22);
       box-shadow:
         0 24px 60px -8px rgba(0, 0, 0, 0.55),
@@ -1244,9 +1233,13 @@ onUnmounted(() => {
 }
 
 @media (max-width: 640px) {
+  .header .header__bar {
+    height: 38px;
+  }
+
   .header .header__logo .header__logo-full {
     height: 20px;
-    max-width: 130px;
+    width: 121px;
   }
 
   .header .header__end {
@@ -1272,6 +1265,67 @@ onUnmounted(() => {
   .header .header__menu .header__panel .panel__header-spacer {
     width: 34px;
     height: 34px;
+  }
+
+  .header.header--compact {
+    padding-top: calc(0.625rem + env(safe-area-inset-top, 0px));
+
+    .header__bar {
+      max-width: 15.125rem;
+      height: 40px;
+      padding: 4px 4px 4px 13px;
+    }
+
+    .header__start .header__logo .header__logo-full {
+      width: 0;
+    }
+
+    .header__start .header__logo .header__logo-icon {
+      width: 41px;
+      height: 15px;
+    }
+
+    .header__divider {
+      height: 15px;
+      margin-left: 0.5rem;
+    }
+
+    .header__end {
+      gap: 0.3rem;
+
+      .header__switcher {
+        height: 32px;
+
+        .header__switcher-btn {
+          padding: 0 0.65rem;
+          font-size: 0.725rem;
+        }
+      }
+
+      .header__menu .header__toggle {
+        width: 32px;
+        height: 32px;
+      }
+
+      .header__menu .header__panel {
+        width: min(23rem, calc(100vw - 1.5rem));
+      }
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header,
+  .header__bar,
+  .header__bar:before,
+  .header__divider,
+  .header__logo-full,
+  .header__logo-icon,
+  .header__end,
+  .header__switcher,
+  .header__switcher-btn,
+  .header__toggle {
+    transition: none !important;
   }
 }
 

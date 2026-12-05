@@ -1,5 +1,5 @@
 <template>
-  <div class="pinterest-archive-page" :class="{ 'modal-open': !!activePin }">
+  <div ref="archiveRootRef" class="pinterest-archive-page" :class="{ 'modal-open': !!activePin }">
     <!-- Living Dynamic Mesh Hero Stage with Embedded Navbar -->
     <InnerHeroStage mode="works" :colors="[...HERO_STAGE_PALETTES.archive]">
       <div class="archive-hero-inner">
@@ -7,7 +7,7 @@
           All projects, systems &amp; experiments.
         </h1>
         <p class="archive-description font-sans">
-          A visual catalog of production interfaces, design system architectures, and interaction experiments crafted across fintech, healthcare, and developer tooling.
+          A visual catalog of production interfaces, design system architectures, and interaction experiments crafted across fintech, SaaS, hospitality, and AI-assisted workflows.
         </p>
       </div>
     </InnerHeroStage>
@@ -47,6 +47,7 @@
           v-for="pin in filteredPins"
           :key="pin.id"
           class="pin-card"
+          data-cursor-pill="View"
           tabindex="0"
           role="button"
           :aria-label="`View details for ${pin.title}`"
@@ -92,9 +93,8 @@
               </div>
             </div>
 
-            <!-- Pinterest Hover Overlay with White CTA Button -->
+            <!-- Subtle Hover Scrim (touch/keyboard fallback CTA shown only when cursor pill disabled) -->
             <div class="pin-hover-overlay" aria-hidden="true">
-              <!-- Clean Solid White CTA Pill (ONLY visible on hover) -->
               <button
                 type="button"
                 class="pin-hover-cta"
@@ -118,11 +118,15 @@
       </div>
     </div>
 
+    <!-- Shared Jithin RP Liquid Gooey Cursor Pill -->
+    <LiquidCursorPill :scope="archiveRootRef" default-label="View" />
+
     <!-- PINTEREST PIN DETAIL VIEW MODAL (EXPANDED VIEW SHEET) -->
     <Transition name="pin-modal-fade">
       <div
         v-if="activePin"
         class="pin-view-overlay"
+        data-no-cursor-pill
         @click.self="closePinView"
         @keydown.esc="closePinView"
       >
@@ -181,7 +185,8 @@
                 <button
                   v-if="activePin.hasCaseStudy && activePin.slug"
                   type="button"
-                  class="read-case-study-btn"
+                  class="read-case-study-btn liquid-fill-btn"
+                  data-no-cursor-pill
                   @click="goToCaseStudy(activePin.slug)"
                 >
                   <span>Read Full Case Study</span>
@@ -223,8 +228,10 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { HERO_STAGE_PALETTES } from '@/data/portfolioData';
 import InnerHeroStage from '@/components/common/InnerHeroStage.vue';
+import LiquidCursorPill from '@/components/common/LiquidCursorPill.vue';
 
 const router = useRouter();
+const archiveRootRef = ref<HTMLElement | null>(null);
 
 // Pinterest Category Filter Tabs (Left-aligned)
 const categories = [
@@ -1093,6 +1100,10 @@ onBeforeUnmount(() => {
       font-size: 0.875rem;
       line-height: 1;
     }
+
+    @media (hover: hover) and (pointer: fine) {
+      display: none;
+    }
   }
 }
 
@@ -1314,28 +1325,10 @@ onBeforeUnmount(() => {
       border-top: 1px solid rgba(220, 218, 212, 0.5);
 
       .read-case-study-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.45rem;
-        background-color: var(--color-ink);
-        color: #FCFBF9;
-        border: none;
-        padding: 0.65rem 1.35rem;
-        border-radius: 9999px;
+        padding: 0.72rem 1.45rem;
         font-size: 0.875rem;
         font-weight: 600;
         font-family: var(--font-family-sans);
-        cursor: pointer;
-        transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-
-        &:hover {
-          background-color: $color-laterite;
-          transform: translateY(-1px);
-        }
-
-        .btn-arrow {
-          font-size: 1rem;
-        }
       }
 
       .sheet-nav-arrows {

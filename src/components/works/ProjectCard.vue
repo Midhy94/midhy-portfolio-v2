@@ -2,6 +2,7 @@
   <article
     class="project-item"
     :class="['theme-' + project.theme, { 'is-tall': project.id === 'hospitality-booking-flow' }]"
+    data-cursor-pill="View"
     @click="$emit('open', project)"
   >
     <!-- Visual Card Surface -->

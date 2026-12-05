@@ -4,6 +4,7 @@
     <ScrollStatementSection />
     <PersonalSelectedWorks @switch-to-works="router.push('/work')" />
     <PersonalPhilosophy />
+    <PersonalIdentity />
     <PersonalStats />
 
     <!-- Editorial Bridge to About & Career Page -->
@@ -11,9 +12,9 @@
       <div class="bridge-container container-editorial">
         <div class="bridge-card">
           <div class="bridge-text">
-            <h2 class="bridge-title font-serif">14 years of design leadership & craftsmanship.</h2>
+            <h2 class="bridge-title font-serif">10+ years across fintech, SaaS &amp; hospitality.</h2>
             <p class="bridge-desc">
-              Explore Midhun's journey across fintech, SaaS, and enterprise teams, design systems governance, and AI-assisted workflows.
+              Explore Midhun's complete career timeline since 2012, verified achievements, certifications, and AI-assisted design-to-code toolkit.
             </p>
           </div>
           <RouterLink to="/about" class="bridge-link-btn">
@@ -31,6 +32,7 @@ import PersonalHero from '@/components/personal/PersonalHero.vue';
 import ScrollStatementSection from '@/components/personal/ScrollStatementSection.vue';
 import PersonalSelectedWorks from '@/components/personal/PersonalSelectedWorks.vue';
 import PersonalPhilosophy from '@/components/personal/PersonalPhilosophy.vue';
+import PersonalIdentity from '@/components/personal/PersonalIdentity.vue';
 import PersonalStats from '@/components/personal/PersonalStats.vue';
 
 const router = useRouter();

@@ -21,8 +21,8 @@
         :intro="false"
       />
 
-      <!-- Embedded Navbar inside the top of the hero image/card -->
-      <SiteHeader :mode="'personal'" :is-loaded="true" :embedded="true" />
+      <!-- Preserves exact top spacing for the unified SiteHeader anchored at top of hero -->
+      <div class="hero-nav-spacer" aria-hidden="true" />
 
       <!-- Upper 3-Zone Compositional Grid -->
       <div class="hero-main-grid">
@@ -44,7 +44,7 @@
             <!-- Authentic Untampered High-Resolution Portrait Cutout -->
             <img
               :src="heroData.portrait"
-              alt="Midhun M. — Creative Director & Senior Product Designer"
+              alt="Midhun M. — Senior UI/UX & Product Designer"
               class="portrait-img"
               loading="eager"
               width="500"
@@ -117,7 +117,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { PERSONAL_CONTENT } from '@/data/portfolioData';
-import SiteHeader from '@/components/common/SiteHeader.vue';
 import Grainient from '@/components/common/Grainient.vue';
 import { useOneScrollTransition } from '@/composables/useOneScrollTransition';
 
@@ -139,15 +138,20 @@ const { scrollToNext } = useOneScrollTransition({
 @use '@/styles/variables' as *;
 
 .personal-hero {
-  --hero-frame-gap: clamp(0.75rem, 1.25vw, 1.25rem);
-
   position: relative;
   width: 100%;
   margin: 0;
   background-color: var(--color-paper);
-  // Identical 4-sided whitespace framing around the hero stage (Faizur reference)
+  // Identical 4-sided whitespace framing around the hero stage
   padding: var(--hero-frame-gap);
   box-sizing: border-box;
+
+  .hero-nav-spacer {
+    height: var(--hero-nav-spacer-height);
+    width: 100%;
+    flex-shrink: 0;
+    pointer-events: none;
+  }
 
   .hero-card-stage {
     position: relative;
@@ -164,7 +168,7 @@ const { scrollToNext } = useOneScrollTransition({
     // Deep base fallback color behind the WebGL shader canvas
     background-color: #010814;
 
-    padding: clamp(1rem, 1.6vw, 1.5rem) clamp(1.5rem, 3.5vw, 3.5rem) clamp(1.25rem, 2vw, 2rem);
+    padding: var(--hero-stage-pad-top) var(--hero-stage-pad-x) clamp(1.25rem, 2vw, 2rem);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -500,13 +504,12 @@ const { scrollToNext } = useOneScrollTransition({
 // Tablet Layout (max-width: 1080px)
 @media (max-width: 1080px) {
   .personal-hero {
-    --hero-frame-gap: clamp(0.625rem, 1.5vw, 1rem);
     padding: var(--hero-frame-gap);
 
     .hero-card-stage {
       height: auto;
       min-height: calc(100dvh - (2 * var(--hero-frame-gap)));
-      padding: clamp(1rem, 2vw, 1.5rem) clamp(1.25rem, 3vw, 2.5rem) clamp(1.5rem, 2.5vw, 2rem);
+      padding: var(--hero-stage-pad-top) var(--hero-stage-pad-x) clamp(1.5rem, 2.5vw, 2rem);
     }
 
     .hero-main-grid {
@@ -563,13 +566,12 @@ const { scrollToNext } = useOneScrollTransition({
 // Mobile Layout (max-width: 720px)
 @media (max-width: 720px) {
   .personal-hero {
-    --hero-frame-gap: clamp(0.5rem, 1.8vw, 0.75rem);
     padding: var(--hero-frame-gap);
 
     .hero-card-stage {
       height: auto;
       min-height: calc(100dvh - (2 * var(--hero-frame-gap)));
-      padding: 1.15rem 1.15rem 2.25rem;
+      padding: var(--hero-stage-pad-top) var(--hero-stage-pad-x) 2.25rem;
       border-radius: clamp(16px, 3.5vw, 22px);
     }
 

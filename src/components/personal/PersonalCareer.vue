@@ -5,8 +5,8 @@
       <div class="career-sidebar">
         <div class="sidebar-sticky">
           <h2 id="career-heading" class="career-pixel-title font-pixel">
-            <span>Fourteen</span>
-            <span>years, Five</span>
+            <span>10+</span>
+            <span>years, Four</span>
             <span class="accent-word">teams.</span>
           </h2>
         </div>

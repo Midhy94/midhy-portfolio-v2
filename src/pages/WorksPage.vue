@@ -1,5 +1,5 @@
 <template>
-  <div class="works-page">
+  <div ref="worksRootRef" class="works-page">
     <WorksHero />
     <FeaturedProject @open-case-study="handleProjectClick" />
     <ProjectsGallery @open-case-study="handleProjectClick" />
@@ -11,26 +11,36 @@
           <div class="banner-content">
             <h2 class="banner-title font-serif">Looking for a full archive?</h2>
             <p class="banner-subtext">
-              Browse the complete index of commercial products, design systems, and frontend experiments spanning 2018–2024.
+              Browse the complete index of commercial products, design systems, and interactive workflows spanning 2012–Present.
             </p>
           </div>
-          <RouterLink to="/work/archive" class="archive-link-btn">
-            View Complete Archive (5+) →
+          <RouterLink
+            to="/work/archive"
+            class="archive-link-btn liquid-fill-btn"
+            data-no-cursor-pill
+          >
+            <span>View Complete Archive (5+)</span>
+            <span class="btn-arrow" aria-hidden="true">→</span>
           </RouterLink>
         </div>
       </div>
     </section>
+
+    <LiquidCursorPill :scope="worksRootRef" default-label="View" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import type { Project } from '@/types/portfolio';
 import WorksHero from '@/components/works/WorksHero.vue';
 import FeaturedProject from '@/components/works/FeaturedProject.vue';
 import ProjectsGallery from '@/components/works/ProjectsGallery.vue';
+import LiquidCursorPill from '@/components/common/LiquidCursorPill.vue';
 
 const router = useRouter();
+const worksRootRef = ref<HTMLElement | null>(null);
 
 const handleProjectClick = (project: Project) => {
   router.push(`/work/${project.slug}`);
@@ -81,22 +91,8 @@ const handleProjectClick = (project: Project) => {
     }
 
     .archive-link-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      background-color: var(--color-ink);
-      color: var(--color-chalk);
       font-size: 0.9375rem;
-      font-weight: 500;
       padding: 0.875rem 1.75rem;
-      border-radius: var(--radius-full);
-      white-space: nowrap;
-      transition: background-color $transition-fast, transform $transition-fast;
-
-      &:hover {
-        background-color: var(--color-laterite);
-        transform: translateY(-2px);
-      }
     }
   }
 }

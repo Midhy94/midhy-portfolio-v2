@@ -118,7 +118,7 @@
 
           <div class="menu-footer">
             <p class="designer-bio">
-              Midhun M. — Senior UI/UX & Product Designer based in Kerala, India. Specializing in fintech, design systems, and AI-assisted workflows.
+              Midhun M. — Senior UI/UX &amp; Product Designer based in Alappuzha, Kerala, India. Specializing in fintech, SaaS, hospitality, design systems, and AI-assisted workflows.
             </p>
             <div class="footer-contacts">
               <a href="mailto:mnairmidhun@gmail.com" class="footer-email">mnairmidhun@gmail.com</a>

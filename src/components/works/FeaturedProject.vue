@@ -5,6 +5,7 @@
         <!-- Left: Project Visual Card -->
         <div
           class="project-visual-card"
+          data-cursor-pill="View"
           @click="$emit('open-case-study', project)"
           role="button"
           tabindex="0"
@@ -44,10 +45,12 @@
 
           <button
             type="button"
-            class="view-case-btn"
+            class="view-case-btn liquid-fill-btn font-sans"
+            data-no-cursor-pill
             @click="$emit('open-case-study', project)"
           >
-            View case study →
+            <span>View case study</span>
+            <span class="btn-arrow" aria-hidden="true">→</span>
           </button>
         </div>
       </div>
@@ -184,24 +187,7 @@ const project = WORKS_CONTENT.featuredProject;
     }
 
     .view-case-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
       align-self: flex-start;
-      font-size: 0.875rem;
-      font-weight: 500;
-      color: #FFFFFF;
-      background-color: var(--color-ink);
-      border: none;
-      padding: 0.75rem 1.625rem;
-      border-radius: var(--radius-full);
-      cursor: pointer;
-      transition: background-color $transition-fast, transform $transition-fast;
-
-      &:hover {
-        background-color: var(--color-laterite);
-        transform: translateY(-2px);
-      }
     }
   }
 }

@@ -5,7 +5,25 @@
   <!-- Full-Screen Motion Curtains: Wipe Overlay (Profile <-> Work switch) -->
   <CurtainsWipe />
 
+  <!-- Global Interactive React Bits Glow Cursor Overlay -->
+  <GlowCursor
+    :fullscreen="true"
+    color="#5F8BFF"
+    secondary-color="#2E6BE6"
+    theme="light"
+    :intensity="0.48"
+    :trail-width="1.8"
+    :linger="0.72"
+    :glow="0.65"
+    :hotspot="0.25"
+    :follow-speed="0.58"
+    :click-burst="true"
+  />
+
   <div class="portfolio-shell" :class="['portal-' + mode, { 'is-loaded': isPageLoaded }]">
+    <!-- Single Morphing Navigation: Wide inside Hero at top, shrinks into Floating Center Pill on scroll -->
+    <SiteHeader :mode="mode" :is-loaded="isPageLoaded" />
+
     <!-- Main View with Page Content -->
     <main class="portfolio-main" role="main">
       <RouterView v-slot="{ Component, route }">
@@ -29,6 +47,8 @@ import { useSmoothScroll } from '@/composables/useSmoothScroll';
 
 import PageLoader from '@/components/common/PageLoader.vue';
 import CurtainsWipe from '@/components/common/CurtainsWipe.vue';
+import GlowCursor from '@/components/common/GlowCursor.vue';
+import SiteHeader from '@/components/common/SiteHeader.vue';
 import SiteFooter from '@/components/common/SiteFooter.vue';
 
 const currentRoute = useRoute();
