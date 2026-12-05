@@ -19,6 +19,9 @@ dist-ssr
 .env.*
 !.env.example
 
+# Deployment caches
+.vercel
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
