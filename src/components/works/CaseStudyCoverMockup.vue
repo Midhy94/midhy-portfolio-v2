@@ -1,8 +1,8 @@
 <template>
   <figure class="case-cover-stage">
-    <div v-if="cover.heroImage" class="cover-stage-photo" :class="'theme-' + theme">
+    <div v-if="safeHeroImage" class="cover-stage-photo" :class="'theme-' + theme">
       <img
-        :src="cover.heroImage"
+        :src="safeHeroImage"
         :alt="cover.heroAlt || cover.caption"
         class="cover-hero-img"
         loading="eager"
@@ -74,12 +74,17 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import type { CaseStudyCover } from '@/types/portfolio';
 
-defineProps<{
+const props = defineProps<{
   cover: CaseStudyCover;
   theme?: 'dark' | 'terracotta' | 'stone';
 }>();
+
+const { safeUrl } = usePortfolioData();
+const safeHeroImage = computed(() => safeUrl(props.cover.heroImage, true));
 </script>
 
 <style scoped lang="scss">

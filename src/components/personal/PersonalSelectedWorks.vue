@@ -8,12 +8,12 @@
     <!-- Section Editorial Header Band -->
     <div class="works-header-band container-editorial">
       <div class="header-content">
-        <span class="section-badge font-sans">02 / SELECTED WORK</span>
+        <span class="section-badge font-sans">{{ selectedHero.selectedBadge }}</span>
         <h2 id="selected-works-heading" class="section-headline font-serif">
-          Selected Works <span class="works-count">({{ String(featuredProjects.length).padStart(2, '0') }})</span>
+          {{ selectedHero.selectedHeadline }} <span class="works-count">({{ String(featuredProjects.length).padStart(2, '0') }})</span>
         </h2>
         <p class="section-subtext font-serif">
-          A curated selection of design systems, digital products, and platforms shaped from strategy to delivery.
+          {{ selectedHero.selectedSubtext }}
         </p>
       </div>
 
@@ -23,14 +23,14 @@
           class="all-works-btn font-sans"
           @click="$emit('switch-to-works')"
         >
-          <span>Explore all works</span>
+          <span>{{ selectedHero.selectedCta }}</span>
           <span class="btn-arrow" aria-hidden="true">→</span>
         </button>
       </div>
     </div>
 
     <!-- Pinned Horizontal Stage for Desktop / Responsive Stack for Mobile -->
-    <div ref="viewportRef" class="works-viewport">
+    <div v-if="featuredProjects.length" ref="viewportRef" class="works-viewport">
       <div ref="trackRef" class="works-track">
         <article
           v-for="(project, index) in featuredProjects"
@@ -80,7 +80,7 @@
                   <!-- Bespoke UI Simulation Showcase -->
                   <div class="showcase-content">
                     <!-- Project 1: Design Systems UI Simulation -->
-                    <template v-if="project.id === 'product-design-system'">
+                    <template v-if="project.slug === 'product-design-system'">
                       <div class="ui-mockup mockup--ds">
                         <div class="ds-header">
                           <span class="ds-pill font-mono">tokens.config.json</span>
@@ -109,7 +109,7 @@
                     </template>
 
                     <!-- Project 2: Hospitality Booking UI Simulation -->
-                    <template v-else-if="project.id === 'hospitality-booking-flow'">
+                    <template v-else-if="project.slug === 'hospitality-booking-flow'">
                       <div class="ui-mockup mockup--booking">
                         <div class="phone-notch"></div>
                         <div class="phone-screen">
@@ -135,7 +135,7 @@
                     </template>
 
                     <!-- Project 3: European Online Payment Platform UI Simulation -->
-                    <template v-else-if="project.id === 'payment-platform'">
+                    <template v-else-if="project.slug === 'payment-platform'">
                       <div class="ui-mockup mockup--crypto">
                         <div class="crypto-header">
                           <span class="crypto-title font-mono">SEPA // CROSS-BORDER PAY</span>
@@ -235,10 +235,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, nextTick } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import LiquidCursorPill from '@/components/common/LiquidCursorPill.vue';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -258,92 +259,15 @@ let tickerVelocityCallback: ((time: number, dt: number) => void) | null = null;
 let resizeHandler: (() => void) | null = null;
 let refreshTimer: number | null = null;
 
-// Curated 4 premier flagship projects directly matching Midhun's verified résumé achievements
-const featuredProjects = [
-  {
-    id: 'payment-platform',
-    slug: 'payment-platform',
-    number: '01',
-    title: 'European Online Payment Platform',
-    summary: 'Conceptualized end-to-end UI/UX architecture from initial wireframes to high-fidelity production for 500K+ European users.',
-    timeline: '2021 – 2023',
-    role: 'UI, UX, Product Designer',
-    accentColor: '#1A3326',
-    surfaceBg: '#0E1C15',
-    theme: 'dark',
-    metrics: [
-      { value: '500K+', label: 'Active Users in Europe' },
-      { value: 'Awarded', label: 'European Client Commendation' },
-    ],
-    tools: ['Figma', 'User Research', 'Design Tokens', 'WCAG AA'],
-  },
-  {
-    id: 'product-design-system',
-    slug: 'product-design-system',
-    number: '02',
-    title: 'Scalable Design System & Library',
-    summary: 'Built, governed, and scaled a reusable component library and token architecture standardized across engineering teams.',
-    timeline: '2020 – Present',
-    role: 'UI, UX, Product Designer',
-    accentColor: '#B84A27',
-    surfaceBg: '#181614',
-    theme: 'dark',
-    metrics: [
-      { value: '25%', label: 'Frontend Dev Time Saved' },
-      { value: 'Multi', label: 'Brand Component Governance' },
-    ],
-    tools: ['Figma', 'Design Tokens', 'Style Guides', 'HTML5 / CSS3'],
-  },
-  {
-    id: 'hospitality-booking-flow',
-    slug: 'hospitality-booking-flow',
-    number: '03',
-    title: 'Hospitality Online Menu & Ordering UX',
-    summary: 'Redesigned ordering flows and usability friction points for a hotel online menu platform with intuitive mobile ergonomics.',
-    timeline: '2021',
-    role: 'Senior UI/UX Designer',
-    accentColor: '#1E3A5F',
-    surfaceBg: '#0E1724',
-    theme: 'dark',
-    metrics: [
-      { value: '40%', label: 'Customer Drop-Off Reduction' },
-      { value: 'Honored', label: 'Hotel CEO Recognition' },
-    ],
-    tools: ['Figma', 'Wireframes', 'User Testing', 'Mobile-First UI'],
-  },
-  {
-    id: 'this-portfolio',
-    slug: 'this-portfolio',
-    number: '04',
-    title: 'AI-Assisted Design & Vibe Coding',
-    summary: 'Rapidly translating design concepts into functional responsive web experiences with natural-language prompts and AI coding agents.',
-    timeline: '2024 – Present',
-    role: 'AI-Assisted Product Designer',
-    accentColor: '#3B234A',
-    surfaceBg: '#180E21',
-    theme: 'dark',
-    metrics: [
-      { value: '10+', label: 'Years Crafting Interfaces' },
-      { value: 'End-to-End', label: 'Idea to Functional Code' },
-    ],
-    tools: ['Antigravity', 'Claude', 'Cursor', 'Google Stitch'],
-  },
-];
+const { sections, homeShowcaseCards } = usePortfolioData();
+const selectedHero = computed(() => sections.value.works_hero);
+const featuredProjects = homeShowcaseCards;
 
 const handleNavigate = (slug: string) => {
   router.push(`/work/${slug}`);
 };
 
-const initHorizontalScroll = () => {
-  if (typeof window === 'undefined') return;
-
-  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const isMobile = window.innerWidth <= 1024;
-
-  if (prefersReducedMotion || isMobile) return;
-  if (!sectionRef.value || !viewportRef.value || !trackRef.value) return;
-
-  // Clean up existing instance
+const cleanupHorizontalScroll = () => {
   if (horizontalScrollTween) {
     horizontalScrollTween.scrollTrigger?.kill();
     horizontalScrollTween.kill();
@@ -353,6 +277,18 @@ const initHorizontalScroll = () => {
     gsap.ticker.remove(tickerVelocityCallback);
     tickerVelocityCallback = null;
   }
+};
+
+const initHorizontalScroll = () => {
+  cleanupHorizontalScroll();
+
+  if (typeof window === 'undefined' || featuredProjects.value.length === 0) return;
+
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isMobile = window.innerWidth <= 1024;
+
+  if (prefersReducedMotion || isMobile) return;
+  if (!sectionRef.value || !viewportRef.value || !trackRef.value) return;
 
   const track = trackRef.value;
   const viewport = viewportRef.value;
@@ -425,6 +361,17 @@ onMounted(() => {
     }, 500);
   });
 });
+
+watch(
+  () => featuredProjects.value.map((p) => p.id).join('|'),
+  (nextIds, prevIds) => {
+    if (nextIds === prevIds) return;
+    nextTick(() => {
+      initHorizontalScroll();
+      ScrollTrigger.refresh();
+    });
+  }
+);
 
 onUnmounted(() => {
   if (resizeHandler) {

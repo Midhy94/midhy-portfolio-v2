@@ -5,7 +5,7 @@
       <h2 id="legacy-heading" class="legacy-headline font-serif">
         <span>{{ legacyData.headlinePart1 }}</span>
         <span class="headline-indent">
-          we leave the ability to <em class="headline-accent">improve.</em>
+          {{ legacyHeadlineSplit.prefix }} <em class="headline-accent">{{ legacyHeadlineSplit.accent }}</em>
         </span>
       </h2>
 
@@ -26,14 +26,14 @@
     </div>
 
     <!-- Dual Infinite Scrolling Marquee Ribbon -->
-    <div class="legacy-marquee-stage" aria-hidden="true">
+    <div v-if="legacyData.marqueeRow1.length || legacyData.marqueeRow2.length" class="legacy-marquee-stage" aria-hidden="true">
       <!-- Row 1: Large Items with Diamond Bullets in Merriweather Sans -->
-      <div class="ticker-ribbon ribbon-primary">
+      <div v-if="legacyData.marqueeRow1.length" class="ticker-ribbon ribbon-primary">
         <div class="ticker-track">
           <template v-for="n in 3" :key="'r1-' + n">
             <span
               v-for="(item, idx) in legacyData.marqueeRow1"
-              :key="'item-1-' + idx"
+              :key="`item-1-${n}-${idx}`"
               class="ticker-item item--primary font-pixel"
             >
               <span class="item-text">{{ item }}</span>
@@ -44,12 +44,12 @@
       </div>
 
       <!-- Row 2: Smaller Subtle Items with Dot Bullets -->
-      <div class="ticker-ribbon ribbon-secondary">
+      <div v-if="legacyData.marqueeRow2.length" class="ticker-ribbon ribbon-secondary">
         <div class="ticker-track track--reverse">
           <template v-for="n in 3" :key="'r2-' + n">
             <span
               v-for="(item, idx) in legacyData.marqueeRow2"
-              :key="'item-2-' + idx"
+              :key="`item-2-${n}-${idx}`"
               class="ticker-item item--secondary font-sans"
             >
               <span class="item-text">{{ item }}</span>
@@ -63,9 +63,25 @@
 </template>
 
 <script setup lang="ts">
-import { PERSONAL_CONTENT } from '@/data/portfolioData';
+import { computed } from 'vue';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 
-const legacyData = PERSONAL_CONTENT.legacy;
+const { sections } = usePortfolioData();
+const legacyData = computed(() => sections.value.legacy);
+
+const legacyHeadlineSplit = computed(() => {
+  const raw = legacyData.value.headlinePart2.trim();
+  const parts = raw.split(/\s+/);
+  if (parts.length <= 1) {
+    return { prefix: '', accent: raw.endsWith('.') ? raw : `${raw}.` };
+  }
+  const lastWord = parts.pop() || '';
+  const accented = /[.!?]$/.test(lastWord) ? lastWord : `${lastWord}.`;
+  return {
+    prefix: parts.join(' '),
+    accent: accented,
+  };
+});
 </script>
 
 <style scoped lang="scss">

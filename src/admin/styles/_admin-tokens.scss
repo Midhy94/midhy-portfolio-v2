@@ -1,0 +1,114 @@
+// Scoped Linear × Notion × Vercel Monochrome Design System Tokens
+// Strictly confined inside `.admin-shell` so zero styles leak into the public portfolio.
+
+.admin-shell {
+  --adm-font-sans: var(--font-family-sans, 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif);
+  --adm-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  // 4px & 8px Spacing Scale
+  --adm-space-1: 4px;
+  --adm-space-2: 8px;
+  --adm-space-3: 12px;
+  --adm-space-4: 16px;
+  --adm-space-5: 20px;
+  --adm-space-6: 24px;
+  --adm-space-8: 32px;
+  --adm-space-10: 40px;
+  --adm-space-12: 48px;
+
+  --adm-radius-sm: 4px;
+  --adm-radius-md: 6px;
+  --adm-radius-lg: 10px;
+  --adm-radius-full: 9999px;
+
+  // Light Theme (Default Precision Workbench)
+  --adm-bg: #fafafa;
+  --adm-surface: #ffffff;
+  --adm-surface-subtle: #f4f4f5;
+  --adm-border: #e4e4e7;
+  --adm-border-strong: #d4d4d8;
+  --adm-text: #09090b;
+  --adm-text-muted: #52525b;
+  --adm-text-subtle: #71717a;
+  --adm-accent: #2563eb;
+  --adm-accent-hover: #1d4ed8;
+  --adm-accent-subtle: rgba(37, 99, 235, 0.08);
+  --adm-accent-fg: #ffffff;
+  --adm-brand: #b84a27;
+  --adm-brand-text: #a13d1d;
+  --adm-brand-subtle: rgba(184, 74, 39, 0.09);
+  --adm-brand-border: rgba(184, 74, 39, 0.28);
+  --adm-btn-primary: #18181b;
+  --adm-btn-primary-hover: #27272a;
+  --adm-btn-primary-fg: #fafafa;
+  --adm-success-bg: #ecfdf5;
+  --adm-success-text: #065f46;
+  --adm-success-border: #a7f3d0;
+  --adm-warn-bg: #fef3c7;
+  --adm-warn-text: #92400e;
+  --adm-warn-border: #fde68a;
+  --adm-danger-bg: #fef2f2;
+  --adm-danger-text: #b91c1c;
+  --adm-danger-border: #fecaca;
+  --adm-shadow-sm: 0 1px 2px rgba(9, 9, 11, 0.04);
+  --adm-shadow-md: 0 4px 16px rgba(9, 9, 11, 0.06);
+
+  &[data-admin-theme='dark'] {
+    --adm-bg: #09090b;
+    --adm-surface: #111113;
+    --adm-surface-subtle: #18181b;
+    --adm-border: #27272a;
+    --adm-border-strong: #3f3f46;
+    --adm-text: #fafafa;
+    --adm-text-muted: #a1a1aa;
+    --adm-text-subtle: #71717a;
+    --adm-accent: #3b82f6;
+    --adm-accent-hover: #60a5fa;
+    --adm-accent-subtle: rgba(59, 130, 246, 0.14);
+    --adm-accent-fg: #ffffff;
+    --adm-brand: #b84a27;
+    --adm-brand-text: #ea815d;
+    --adm-brand-subtle: rgba(184, 74, 39, 0.18);
+    --adm-brand-border: rgba(234, 129, 93, 0.34);
+    --adm-btn-primary: #fafafa;
+    --adm-btn-primary-hover: #e4e4e7;
+    --adm-btn-primary-fg: #09090b;
+    --adm-success-bg: #052e16;
+    --adm-success-text: #34d399;
+    --adm-success-border: #064e3b;
+    --adm-warn-bg: #451a03;
+    --adm-warn-text: #fbbf24;
+    --adm-warn-border: #78350f;
+    --adm-danger-bg: #450a0a;
+    --adm-danger-text: #f87171;
+    --adm-danger-border: #7f1d1d;
+    --adm-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --adm-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  min-height: 100vh;
+  width: 100%;
+  background-color: var(--adm-bg);
+  color: var(--adm-text);
+  font-family: var(--adm-font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+
+  // Neutralize public `_global.scss` button pill defaults inside Admin Shell only
+  button {
+    border-radius: var(--adm-radius-md);
+    font-family: inherit;
+  }
+
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+    color: var(--adm-text);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--adm-brand);
+    outline-offset: 2px;
+  }
+}

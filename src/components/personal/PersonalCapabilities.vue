@@ -5,8 +5,8 @@
       <div class="capabilities-sidebar">
         <div class="sidebar-sticky">
           <h2 id="capabilities-heading" class="sidebar-headline font-serif">
-            Skills &amp;<br>
-            creative <em class="headline-accent">toolkit.</em>
+            {{ capHeadlineSplit.first }}<br>
+            {{ capHeadlineSplit.middle }} <em class="headline-accent">{{ capHeadlineSplit.accent }}</em>
           </h2>
         </div>
       </div>
@@ -14,10 +14,10 @@
       <!-- Right Column: Capabilities Stack & Tool Categories -->
       <div class="capabilities-content">
         <!-- Capabilities Stack -->
-        <div class="capabilities-list">
+        <div v-if="capabilityGroups.length" class="capabilities-list">
           <div
-            v-for="(group, idx) in capData.groups"
-            :key="idx"
+            v-for="(group, idx) in capabilityGroups"
+            :key="group.id"
             class="capability-row"
           >
             <span class="capability-num font-mono">0{{ idx + 1 }}</span>
@@ -29,10 +29,10 @@
         </div>
 
         <!-- Tool Columns -->
-        <div class="tools-grid">
+        <div v-if="toolCategories.length" class="tools-grid">
           <div
-            v-for="col in capData.toolColumns"
-            :key="col.title"
+            v-for="col in toolCategories"
+            :key="col.id"
             class="tool-column"
           >
             <h4 class="tool-category-title">{{ col.title }}</h4>
@@ -49,9 +49,22 @@
 </template>
 
 <script setup lang="ts">
-import { PERSONAL_CONTENT } from '@/data/portfolioData';
+import { computed } from 'vue';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 
-const capData = PERSONAL_CONTENT.capabilities;
+const { sections, capabilityGroups, toolCategories } = usePortfolioData();
+
+const capHeadlineSplit = computed(() => {
+  const raw = sections.value.about_story.capabilitiesHeadline.trim();
+  const words = raw.split(/\s+/).filter(Boolean);
+  if (words.length <= 2) {
+    return { first: words[0] || '', middle: '', accent: words[1] || '' };
+  }
+  const first = words[0].toLowerCase() === 'skills' && words[1] === '&' ? `${words[0]} ${words[1]}` : words[0];
+  const rest = first.includes('&') ? words.slice(2) : words.slice(1);
+  const accent = rest.pop() || '';
+  return { first, middle: rest.join(' '), accent };
+});
 </script>
 
 <style scoped lang="scss">

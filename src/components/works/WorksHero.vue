@@ -1,5 +1,5 @@
 <template>
-  <InnerHeroStage mode="works" :colors="[...HERO_STAGE_PALETTES.works]">
+  <InnerHeroStage mode="works" :colors="[...siteSettings.heroStagePalettes.works]">
     <div class="hero-container">
       <div class="hero-header-row">
         <!-- Left: Headline -->
@@ -23,10 +23,12 @@
 </template>
 
 <script setup lang="ts">
-import { WORKS_CONTENT, HERO_STAGE_PALETTES } from '@/data/portfolioData';
+import { computed } from 'vue';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import InnerHeroStage from '@/components/common/InnerHeroStage.vue';
 
-const heroData = WORKS_CONTENT.hero;
+const { siteSettings, sections } = usePortfolioData();
+const heroData = computed(() => sections.value.works_hero);
 </script>
 
 <style scoped lang="scss">

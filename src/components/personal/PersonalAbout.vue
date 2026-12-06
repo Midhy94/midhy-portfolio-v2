@@ -5,8 +5,8 @@
       <div class="about-sidebar">
         <div class="sidebar-sticky">
           <h2 id="about-heading" class="sidebar-headline font-serif">
-            The story<br>
-            behind the <em class="headline-accent">screens.</em>
+            {{ aboutStory.sidebarHeadlineTop }}<br>
+            {{ bottomHeadlineSplit.prefix }} <em class="headline-accent">{{ bottomHeadlineSplit.accent }}</em>
           </h2>
         </div>
       </div>
@@ -14,11 +14,11 @@
       <!-- Right Column: Personal Statement -->
       <div class="about-content">
         <p class="about-lead font-serif">
-          {{ aboutData.lead }}
+          {{ aboutStory.lead }}
         </p>
 
         <p class="about-paragraph">
-          {{ aboutData.paragraph }}
+          {{ aboutStory.paragraph }}
         </p>
       </div>
     </div>
@@ -26,9 +26,23 @@
 </template>
 
 <script setup lang="ts">
-import { PERSONAL_CONTENT } from '@/data/portfolioData';
+import { computed } from 'vue';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 
-const aboutData = PERSONAL_CONTENT.about;
+const { sections } = usePortfolioData();
+const aboutStory = computed(() => sections.value.about_story);
+
+const bottomHeadlineSplit = computed(() => {
+  const parts = aboutStory.value.sidebarHeadlineBottom.trim().split(/\s+/);
+  if (parts.length <= 1) {
+    return { prefix: '', accent: parts[0] || '' };
+  }
+  const accent = parts.pop() || '';
+  return {
+    prefix: parts.join(' '),
+    accent,
+  };
+});
 </script>
 
 <style scoped lang="scss">

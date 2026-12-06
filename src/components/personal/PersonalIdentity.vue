@@ -20,18 +20,19 @@
 
         <div class="identity-header__meta font-mono" aria-hidden="true">
           <span class="meta-dot"></span>
-          <span>10+ YRS · 4 TEAMS · KERALA, INDIA</span>
+          <span>{{ identityData.metaLabel }}</span>
         </div>
       </header>
 
       <!-- Staggered 4-Frame Portrait & Craft Deck (Tilted Organic Editorial Strip) -->
       <div
+        v-if="sanitizedFrames.length"
         class="identity-deck"
         :class="{ 'has-active': hoveredIndex !== null }"
         @pointerleave="handleDeckLeave"
       >
         <figure
-          v-for="(frame, idx) in identityData.frames"
+          v-for="(frame, idx) in sanitizedFrames"
           :key="frame.id"
           :ref="el => setFrameRef(el as HTMLElement | null, idx)"
           class="deck-card"
@@ -50,7 +51,8 @@
         >
           <div class="deck-card__inner">
             <img
-              :src="frame.image"
+              v-if="frame.safeImage"
+              :src="frame.safeImage"
               :alt="frame.alt"
               loading="lazy"
               decoding="async"
@@ -126,16 +128,23 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ArrowUpRight, Award, Compass, Layers, Terminal } from 'lucide-vue-next';
-import { PERSONAL_CONTENT } from '@/data/portfolioData';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import type { IdentityHighlight } from '@/types/portfolio';
 
 gsap.registerPlugin(ScrollTrigger);
 
-const identityData = PERSONAL_CONTENT.identity;
+const { sections, safeUrl } = usePortfolioData();
+const identityData = computed(() => sections.value.identity);
+const sanitizedFrames = computed(() =>
+  identityData.value.frames.map((frame) => ({
+    ...frame,
+    safeImage: safeUrl(frame.image, true),
+  }))
+);
 
 const HIGHLIGHT_ICONS: Record<IdentityHighlight['icon'], typeof Award> = {
   award: Award,
@@ -194,67 +203,93 @@ function handleDeckLeave() {
   });
 }
 
-onMounted(() => {
+const initIdentityMotion = () => {
   if (!sectionRef.value) return;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reducedMotion) return;
 
+  if (ctx) {
+    ctx.revert();
+    ctx = null;
+  }
+
   ctx = gsap.context(() => {
     // Crisp editorial stagger reveal via CSS custom properties (avoids fighting CSS transform transitions)
-    gsap.from('.deck-card', {
-      '--enter-y': '36px',
-      opacity: 0,
-      duration: 0.85,
-      stagger: 0.08,
-      ease: 'power3.out',
-      clearProps: 'opacity,--enter-y',
-      scrollTrigger: {
-        trigger: '.identity-deck',
-        start: 'top 84%',
-        once: true
-      }
-    });
+    if (sectionRef.value?.querySelector('.deck-card')) {
+      gsap.from('.deck-card', {
+        '--enter-y': '36px',
+        opacity: 0,
+        duration: 0.85,
+        stagger: 0.08,
+        ease: 'power3.out',
+        clearProps: 'opacity,--enter-y',
+        scrollTrigger: {
+          trigger: '.identity-deck',
+          start: 'top 84%',
+          once: true
+        }
+      });
 
-    // Subtle counter-weighted depth drift between odd and even frames on scroll
-    if (window.innerWidth > 900) {
-      gsap.to('.deck-card--1, .deck-card--3', {
-        '--scroll-drift': '-10px',
-        ease: 'none',
-        scrollTrigger: {
-          trigger: '.identity-deck',
-          start: 'top bottom',
-          end: 'bottom top',
-          scrub: 0.7
-        }
-      });
-      gsap.to('.deck-card--2, .deck-card--4', {
-        '--scroll-drift': '10px',
-        ease: 'none',
-        scrollTrigger: {
-          trigger: '.identity-deck',
-          start: 'top bottom',
-          end: 'bottom top',
-          scrub: 0.7
-        }
-      });
+      // Subtle counter-weighted depth drift between odd and even frames on scroll
+      if (window.innerWidth > 900) {
+        gsap.to('.deck-card--1, .deck-card--3', {
+          '--scroll-drift': '-10px',
+          ease: 'none',
+          scrollTrigger: {
+            trigger: '.identity-deck',
+            start: 'top bottom',
+            end: 'bottom top',
+            scrub: 0.7
+          }
+        });
+        gsap.to('.deck-card--2, .deck-card--4', {
+          '--scroll-drift': '10px',
+          ease: 'none',
+          scrollTrigger: {
+            trigger: '.identity-deck',
+            start: 'top bottom',
+            end: 'bottom top',
+            scrub: 0.7
+          }
+        });
+      }
     }
 
     // Quiet reveal for bottom highlight row
-    gsap.from('.highlight-item', {
-      y: 16,
-      opacity: 0,
-      duration: 0.6,
-      stagger: 0.07,
-      ease: 'power2.out',
-      clearProps: 'all',
-      scrollTrigger: {
-        trigger: '.identity-highlights',
-        start: 'top 90%',
-        once: true
-      }
-    });
+    if (sectionRef.value?.querySelector('.highlight-item')) {
+      gsap.from('.highlight-item', {
+        y: 16,
+        opacity: 0,
+        duration: 0.6,
+        stagger: 0.07,
+        ease: 'power2.out',
+        clearProps: 'all',
+        scrollTrigger: {
+          trigger: '.identity-highlights',
+          start: 'top 90%',
+          once: true
+        }
+      });
+    }
   }, sectionRef.value);
+};
+
+onMounted(() => {
+  initIdentityMotion();
 });
+
+watch(
+  () => sanitizedFrames.value.map((f) => f.id).join('|'),
+  (nextIds, prevIds) => {
+    if (nextIds === prevIds) return;
+    frameRefs.value = [];
+    hoveredIndex.value = null;
+    nextTick(() => {
+      initIdentityMotion();
+      ScrollTrigger.refresh();
+    });
+  }
+);
 
 onUnmounted(() => {
   if (ctx) ctx.revert();

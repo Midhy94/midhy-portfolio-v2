@@ -1,5 +1,5 @@
 <template>
-  <section id="featured" class="featured-project-section" aria-labelledby="featured-project-title">
+  <section v-if="project" id="featured" class="featured-project-section" aria-labelledby="featured-project-title">
     <div class="featured-container container-editorial">
       <div class="featured-grid">
         <!-- Left: Project Visual Card -->
@@ -60,13 +60,13 @@
 
 <script setup lang="ts">
 import type { Project } from '@/types/portfolio';
-import { WORKS_CONTENT } from '@/data/portfolioData';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 
 defineEmits<{
   (e: 'open-case-study', project: Project): void;
 }>();
 
-const project = WORKS_CONTENT.featuredProject;
+const { featuredWorkProject: project } = usePortfolioData();
 </script>
 
 <style scoped lang="scss">

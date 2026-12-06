@@ -1,26 +1,27 @@
 <template>
   <div class="about-career-page">
     <!-- Editorial Page Header inside Living Mesh Hero Stage -->
-    <InnerHeroStage mode="personal" :colors="[...HERO_STAGE_PALETTES.about]">
+    <InnerHeroStage mode="personal" :colors="[...siteSettings.heroStagePalettes.about]">
       <div class="intro-container">
         <h1 class="intro-title font-serif">
-          Designing for screens since 2012.
+          {{ aboutHero.title }}
         </h1>
         <p class="intro-subtext font-sans">
-          A decade-long chronicle of designing platforms for 500K+ users, establishing multi-brand design systems, and pioneering AI-assisted product development.
+          {{ aboutHero.subtext }}
         </p>
 
         <div class="intro-actions">
           <a
-            href="/Midhun_M_Resume.pdf"
+            v-if="safeResumeUrl"
+            :href="safeResumeUrl"
             target="_blank"
             rel="noopener noreferrer"
             class="resume-download-btn font-sans"
           >
-            Download Verified Résumé (PDF) ↗
+            {{ aboutHero.resumeCtaLabel }}
           </a>
           <RouterLink to="/work" class="view-works-link font-sans">
-            Explore Selected Work →
+            {{ aboutHero.worksCtaLabel }}
           </RouterLink>
         </div>
       </div>
@@ -41,12 +42,16 @@
 </template>
 
 <script setup lang="ts">
-import { HERO_STAGE_PALETTES } from '@/data/portfolioData';
+import { computed } from 'vue';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import InnerHeroStage from '@/components/common/InnerHeroStage.vue';
 import PersonalAbout from '@/components/personal/PersonalAbout.vue';
 import PersonalCareer from '@/components/personal/PersonalCareer.vue';
 import PersonalCapabilities from '@/components/personal/PersonalCapabilities.vue';
 import PersonalCredentials from '@/components/personal/PersonalCredentials.vue';
+
+const { sections, siteSettings, safeResumeUrl } = usePortfolioData();
+const aboutHero = computed(() => sections.value.about_hero);
 </script>
 
 <style scoped lang="scss">

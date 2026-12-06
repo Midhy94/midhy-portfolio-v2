@@ -4,10 +4,10 @@
       <!-- Left Column: Sticky Editorial Sidebar -->
       <div class="credentials-sidebar">
         <div class="sidebar-sticky">
-          <span class="section-tag font-mono">04 / CREDENTIALS</span>
+          <span class="section-tag font-mono">{{ aboutStory.credentialsSectionTag }}</span>
           <h2 id="credentials-heading" class="sidebar-headline font-serif">
-            Recognitions,<br>
-            education &amp; <em class="headline-accent">certs.</em>
+            {{ credHeadlineSplit.first }}<br>
+            {{ credHeadlineSplit.middle }} <em class="headline-accent">{{ credHeadlineSplit.accent }}</em>
           </h2>
         </div>
       </div>
@@ -15,11 +15,11 @@
       <!-- Right Column: Verified Achievements, Education, Certifications & Languages -->
       <div class="credentials-content">
         <!-- Selected Achievements -->
-        <div class="cred-block">
+        <div v-if="credentials.achievements.length" class="cred-block">
           <h3 class="block-heading font-mono">SELECTED ACHIEVEMENTS</h3>
           <div class="achievements-grid">
             <div
-              v-for="ach in credData.achievements"
+              v-for="ach in credentials.achievements"
               :key="ach.id"
               class="achievement-row"
             >
@@ -33,11 +33,11 @@
         </div>
 
         <!-- Education & Certifications Two-Column Architectural Layout -->
-        <div class="cred-split">
-          <div class="cred-block">
+        <div v-if="credentials.education.length || credentials.certifications.length || credentials.languages.length" class="cred-split">
+          <div v-if="credentials.education.length" class="cred-block">
             <h3 class="block-heading font-mono">EDUCATION</h3>
             <ul class="edu-list">
-              <li v-for="edu in credData.education" :key="edu.id" class="edu-item">
+              <li v-for="edu in credentials.education" :key="edu.id" class="edu-item">
                 <div class="edu-top">
                   <span class="edu-degree">{{ edu.degree }}</span>
                   <span class="edu-year font-mono">{{ edu.year }}</span>
@@ -47,29 +47,31 @@
             </ul>
           </div>
 
-          <div class="cred-block">
-            <h3 class="block-heading font-mono">CERTIFICATIONS</h3>
-            <ul class="cert-list">
-              <li v-for="cert in credData.certifications" :key="cert.id" class="cert-item">
-                <div class="cert-top">
-                  <span class="cert-title">{{ cert.title }}</span>
-                  <span
-                    class="cert-status font-mono"
-                    :class="cert.status === 'Completed' ? 'is-complete' : 'is-pending'"
-                  >
-                    {{ cert.status }}
-                  </span>
-                </div>
-                <span class="cert-issuer">{{ cert.issuer }}</span>
-              </li>
-            </ul>
+          <div v-if="credentials.certifications.length || credentials.languages.length" class="cred-block">
+            <template v-if="credentials.certifications.length">
+              <h3 class="block-heading font-mono">CERTIFICATIONS</h3>
+              <ul class="cert-list">
+                <li v-for="cert in credentials.certifications" :key="cert.id" class="cert-item">
+                  <div class="cert-top">
+                    <span class="cert-title">{{ cert.title }}</span>
+                    <span
+                      class="cert-status font-mono"
+                      :class="cert.status === 'Completed' ? 'is-complete' : 'is-pending'"
+                    >
+                      {{ cert.status }}
+                    </span>
+                  </div>
+                  <span class="cert-issuer">{{ cert.issuer }}</span>
+                </li>
+              </ul>
+            </template>
 
-            <div class="languages-bar">
+            <div v-if="credentials.languages.length" class="languages-bar">
               <h3 class="block-heading font-mono">LANGUAGES</h3>
               <div class="languages-row">
                 <div
-                  v-for="lang in credData.languages"
-                  :key="lang.name"
+                  v-for="lang in credentials.languages"
+                  :key="lang.id"
                   class="lang-item"
                 >
                   <span class="lang-name">{{ lang.name }}</span>
@@ -85,9 +87,23 @@
 </template>
 
 <script setup lang="ts">
-import { PERSONAL_CONTENT } from '@/data/portfolioData';
+import { computed } from 'vue';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 
-const credData = PERSONAL_CONTENT.credentials;
+const { sections, credentials } = usePortfolioData();
+const aboutStory = computed(() => sections.value.about_story);
+
+const credHeadlineSplit = computed(() => {
+  const raw = aboutStory.value.credentialsHeadline.trim();
+  const words = raw.split(/\s+/).filter(Boolean);
+  if (words.length <= 2) {
+    return { first: words[0] || '', middle: '', accent: words[1] || '' };
+  }
+  const first = words[0];
+  const rest = words.slice(1);
+  const accent = rest.pop() || '';
+  return { first, middle: rest.join(' '), accent };
+});
 </script>
 
 <style scoped lang="scss">

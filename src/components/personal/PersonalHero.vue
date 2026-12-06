@@ -9,7 +9,7 @@
       <!-- Living Dynamic Mesh Background (Grainient WebGL2 Shader from React Bits) -->
       <Grainient
         class="hero-card-canvas"
-        :colors="['#000000', '#000b21', '#1a3b5e', '#4c7fae', '#649ccd', '#34618b', '#081d38', '#000000']"
+        :colors="[...siteSettings.heroStagePalettes.home]"
         :angle="221"
         :flow="0.55"
         :silk="0"
@@ -43,10 +43,12 @@
 
             <!-- Authentic Untampered High-Resolution Portrait Cutout -->
             <img
-              :src="heroData.portrait"
-              alt="Midhun M. — Senior UI/UX & Product Designer"
+              v-if="safePortraitUrl"
+              :src="safePortraitUrl"
+              :alt="heroData.portraitAlt || `${siteSettings.brandName} — Senior UI/UX & Product Designer`"
               class="portrait-img"
               loading="eager"
+              fetchpriority="high"
               width="500"
               height="700"
             />
@@ -73,7 +75,8 @@
               </button>
 
               <a
-                :href="heroData.resumeUrl"
+                v-if="safeResumeUrl"
+                :href="safeResumeUrl"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="cta-secondary-link font-sans"
@@ -93,7 +96,7 @@
             <span class="mouse-track" aria-hidden="true">
               <span class="mouse-dot"></span>
             </span>
-            <span class="cue-label">Scroll to explore</span>
+            <span class="cue-label">{{ heroData.scrollCueLabel || 'Scroll to explore' }}</span>
             <span class="cue-arrow" aria-hidden="true">↓</span>
           </button>
         </div>
@@ -115,8 +118,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
-import { PERSONAL_CONTENT } from '@/data/portfolioData';
+import { ref, computed } from 'vue';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import Grainient from '@/components/common/Grainient.vue';
 import { useOneScrollTransition } from '@/composables/useOneScrollTransition';
 
@@ -124,7 +127,9 @@ defineEmits<{
   (e: 'switch-to-works'): void;
 }>();
 
-const heroData = PERSONAL_CONTENT.hero;
+const { sections, siteSettings, safeResumeUrl, safeUrl } = usePortfolioData();
+const heroData = computed(() => sections.value.hero);
+const safePortraitUrl = computed(() => safeUrl(heroData.value.portrait, true));
 const heroRootRef = ref<HTMLElement | null>(null);
 
 const { scrollToNext } = useOneScrollTransition({

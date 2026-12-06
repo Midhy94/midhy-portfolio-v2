@@ -1,7 +1,7 @@
 <template>
   <article
     class="project-item"
-    :class="['theme-' + project.theme, { 'is-tall': project.id === 'hospitality-booking-flow' }]"
+    :class="['theme-' + project.theme, { 'is-tall': project.slug === 'hospitality-booking-flow' }]"
     data-cursor-pill="View"
     @click="$emit('open', project)"
   >

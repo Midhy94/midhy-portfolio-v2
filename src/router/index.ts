@@ -1,4 +1,12 @@
-import { createRouter, createWebHistory } from 'vue-router';
+import { nextTick } from 'vue';
+import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router';
+import { useCurtainsWipe } from '@/composables/useCurtainsWipe';
+import { usePortfolioData } from '@/composables/usePortfolioData';
+import { attachRouteSeoSync } from '@/utils/seoManager';
+
+function isAdminLocation(route: Pick<RouteLocationNormalized, 'path' | 'meta'>): boolean {
+  return route.meta?.layout === 'admin' || route.path === '/admin' || route.path.startsWith('/admin/');
+}
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -37,6 +45,108 @@ const router = createRouter({
       meta: { title: 'Case Study — Midhun M.' }
     },
 
+    // Isolated Admin Studio Routes (strictly lazy-loaded; zero public bundle impact)
+    {
+      path: '/admin',
+      name: 'admin-root',
+      redirect: '/admin/dashboard',
+      meta: {
+        layout: 'admin',
+        requiresAdminAuth: true,
+        title: 'Admin — Midhun M.'
+      }
+    },
+    {
+      path: '/admin/login',
+      name: 'admin-login',
+      component: () => import('@/admin/pages/AdminLoginPage.vue'),
+      meta: {
+        layout: 'admin',
+        adminAuthRoute: 'login',
+        title: 'Admin Sign In — Midhun M.'
+      }
+    },
+    {
+      path: '/admin/mfa',
+      name: 'admin-mfa',
+      component: () => import('@/admin/pages/AdminMfaPage.vue'),
+      meta: {
+        layout: 'admin',
+        adminAuthRoute: 'mfa',
+        title: 'Two-Factor Verification — Admin — Midhun M.'
+      }
+    },
+    {
+      path: '/admin/dashboard',
+      name: 'admin-dashboard',
+      component: () => import('@/admin/pages/AdminDashboardPage.vue'),
+      meta: {
+        layout: 'admin',
+        requiresAdminAuth: true,
+        title: 'Dashboard — Admin — Midhun M.'
+      }
+    },
+    {
+      path: '/admin/personal',
+      name: 'admin-personal',
+      component: () => import('@/admin/pages/AdminPersonalPage.vue'),
+      meta: {
+        layout: 'admin',
+        requiresAdminAuth: true,
+        title: 'Personal Sections — Admin — Midhun M.'
+      }
+    },
+    {
+      path: '/admin/experience',
+      name: 'admin-experience',
+      component: () => import('@/admin/pages/AdminExperiencePage.vue'),
+      meta: {
+        layout: 'admin',
+        requiresAdminAuth: true,
+        title: 'Career & Experience — Admin — Midhun M.'
+      }
+    },
+    {
+      path: '/admin/credentials',
+      name: 'admin-credentials',
+      component: () => import('@/admin/pages/AdminCredentialsPage.vue'),
+      meta: {
+        layout: 'admin',
+        requiresAdminAuth: true,
+        title: 'Credentials — Admin — Midhun M.'
+      }
+    },
+    {
+      path: '/admin/skills',
+      name: 'admin-skills',
+      component: () => import('@/admin/pages/AdminSkillsPage.vue'),
+      meta: {
+        layout: 'admin',
+        requiresAdminAuth: true,
+        title: 'Skills & Tools — Admin — Midhun M.'
+      }
+    },
+    {
+      path: '/admin/seo',
+      name: 'admin-seo',
+      component: () => import('@/admin/pages/AdminSeoPage.vue'),
+      meta: {
+        layout: 'admin',
+        requiresAdminAuth: true,
+        title: 'SEO & Metadata — Admin — Midhun M.'
+      }
+    },
+    {
+      path: '/admin/settings',
+      name: 'admin-settings',
+      component: () => import('@/admin/pages/AdminSettingsPage.vue'),
+      meta: {
+        layout: 'admin',
+        requiresAdminAuth: true,
+        title: 'Site Settings — Admin — Midhun M.'
+      }
+    },
+
     // 404 Catch-all
     {
       path: '/:pathMatch(.*)*',
@@ -49,6 +159,9 @@ const router = createRouter({
     if (savedPosition) {
       return savedPosition;
     }
+    if (isAdminLocation(to)) {
+      return { top: 0, behavior: 'auto' };
+    }
     if (to.hash) {
       return { el: to.hash, behavior: 'smooth' };
     }
@@ -56,12 +169,25 @@ const router = createRouter({
   }
 });
 
-import { nextTick } from 'vue';
-import { useCurtainsWipe } from '@/composables/useCurtainsWipe';
+const { snapshot } = usePortfolioData();
+const configuredSiteOrigin =
+  (import.meta.env as Record<string, string | undefined> | undefined)?.VITE_PUBLIC_SITE_URL ?? null;
+
+attachRouteSeoSync(router, snapshot, { publicSiteOrigin: configuredSiteOrigin });
 
 router.beforeEach(async (to, from) => {
+  // Enforce fail-closed Admin Studio authentication + AAL2 MFA only when targeting `/admin*`
+  if (isAdminLocation(to)) {
+    const { createAdminRouteGuard } = await import('@/admin/router/adminRoutes');
+    const guardResult = await createAdminRouteGuard()(to);
+    return guardResult;
+  }
+
   // If first load (no from.name), initial PageLoader handles introduction
   if (!from.name) return true;
+
+  // Never trigger public Profile <-> Work curtains when leaving admin routes
+  if (isAdminLocation(from)) return true;
 
   const fromIsWork = from.path.startsWith('/work');
   const toIsWork = to.path.startsWith('/work');
@@ -78,11 +204,8 @@ router.beforeEach(async (to, from) => {
 });
 
 router.afterEach(async (to, from) => {
-  if (to.meta?.title) {
-    document.title = to.meta.title as string;
-  }
-
   if (!from.name) return;
+  if (isAdminLocation(to) || isAdminLocation(from)) return;
 
   const fromIsWork = from.path.startsWith('/work');
   const toIsWork = to.path.startsWith('/work');

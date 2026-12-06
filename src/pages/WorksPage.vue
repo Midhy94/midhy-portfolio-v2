@@ -9,17 +9,18 @@
       <div class="bridge-container container-editorial">
         <div class="archive-banner-card">
           <div class="banner-content">
-            <h2 class="banner-title font-serif">Looking for a full archive?</h2>
+            <h2 class="banner-title font-serif">{{ bridge.title }}</h2>
             <p class="banner-subtext">
-              Browse the complete index of commercial products, design systems, and interactive workflows spanning 2012–Present.
+              {{ bridge.description }}
             </p>
           </div>
           <RouterLink
-            to="/work/archive"
+            v-if="safeBridgeRoute"
+            :to="safeBridgeRoute"
             class="archive-link-btn liquid-fill-btn"
             data-no-cursor-pill
           >
-            <span>View Complete Archive (5+)</span>
+            <span>{{ bridge.ctaLabel }}</span>
             <span class="btn-arrow" aria-hidden="true">→</span>
           </RouterLink>
         </div>
@@ -31,8 +32,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import type { Project } from '@/types/portfolio';
 import WorksHero from '@/components/works/WorksHero.vue';
 import FeaturedProject from '@/components/works/FeaturedProject.vue';
@@ -41,6 +43,9 @@ import LiquidCursorPill from '@/components/common/LiquidCursorPill.vue';
 
 const router = useRouter();
 const worksRootRef = ref<HTMLElement | null>(null);
+const { sections, safeUrl } = usePortfolioData();
+const bridge = computed(() => sections.value.works_bridge);
+const safeBridgeRoute = computed(() => safeUrl(bridge.value.ctaRoute, true) || '/work/archive');
 
 const handleProjectClick = (project: Project) => {
   router.push(`/work/${project.slug}`);

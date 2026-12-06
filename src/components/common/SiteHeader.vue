@@ -14,7 +14,7 @@
           :to="currentMode === 'works' ? '/work' : '/'"
           class="header__logo"
           :class="{ 'header__logo--enter': isLoaded }"
-          aria-label="Midhun M. — Home"
+          :aria-label="`${siteSettings.brandName} — Home`"
           @click="handleLogoClick"
         >
           <!-- Full Wordmark Logo from Logo.svg for Normal State -->
@@ -179,40 +179,20 @@
 
                 <!-- 2-Column Meta & Social Section (Matching Fluid Glass) -->
                 <div class="panel__meta-grid">
-                  <div class="meta-col">
+                  <div v-if="headerSocialLinks.length" class="meta-col">
                     <span class="meta-heading">CONNECT</span>
                     <div class="meta-links">
                       <a
-                        href="https://linkedin.com/in/mnairmidhun"
+                        v-for="social in headerSocialLinks"
+                        :key="social.id"
+                        :href="social.url"
                         target="_blank"
                         rel="noopener noreferrer"
                         @click="closeMenu"
                       >
                         <span class="meta-roller">
-                          <span class="meta-line line--default">LinkedIn</span>
-                          <span class="meta-line line--hover" aria-hidden="true">LinkedIn</span>
-                        </span>
-                      </a>
-                      <a
-                        href="https://www.behance.net"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        @click="closeMenu"
-                      >
-                        <span class="meta-roller">
-                          <span class="meta-line line--default">Behance</span>
-                          <span class="meta-line line--hover" aria-hidden="true">Behance</span>
-                        </span>
-                      </a>
-                      <a
-                        href="https://dribbble.com"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        @click="closeMenu"
-                      >
-                        <span class="meta-roller">
-                          <span class="meta-line line--default">Dribbble</span>
-                          <span class="meta-line line--hover" aria-hidden="true">Dribbble</span>
+                          <span class="meta-line line--default">{{ social.label }}</span>
+                          <span class="meta-line line--hover" aria-hidden="true">{{ social.label }}</span>
                         </span>
                       </a>
                     </div>
@@ -221,18 +201,19 @@
                   <div class="meta-col">
                     <span class="meta-heading">AVAILABILITY</span>
                     <div class="meta-info">
-                      <div class="status-indicator">
-                        <span class="status-pulse" aria-hidden="true" />
-                        <span class="status-label">Open to opportunities</span>
+                      <div v-if="siteSettings.availabilityLabel" class="status-indicator">
+                        <span v-if="siteSettings.availabilityActive" class="status-pulse" aria-hidden="true" />
+                        <span class="status-label">{{ siteSettings.availabilityLabel }}</span>
                       </div>
-                      <p class="meta-location">Alappuzha, Kerala, IN</p>
+                      <p v-if="siteSettings.locationShort" class="meta-location">{{ siteSettings.locationShort }}</p>
                       <button
+                        v-if="siteSettings.contactEmail"
                         type="button"
                         class="meta-email-action"
                         @click="handleCopyEmail"
                         :title="copied ? 'Copied!' : 'Click to copy email'"
                       >
-                        mnairmidhun@gmail.com
+                        {{ siteSettings.contactEmail }}
                       </button>
                     </div>
                   </div>
@@ -243,7 +224,7 @@
                   type="button"
                   class="panel__cta"
                   @click="handleCopyEmail"
-                  :aria-label="copied ? 'Email copied to clipboard' : 'Click to copy mnairmidhun@gmail.com'"
+                  :aria-label="copied ? 'Email copied to clipboard' : `Click to copy ${siteSettings.contactEmail}`"
                 >
                   <span class="cta-arrow" aria-hidden="true">↳</span>
                   <span class="cta-text">
@@ -266,6 +247,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useSmoothScroll } from '@/composables/useSmoothScroll';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import type { PortfolioMode } from '@/types/portfolio';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -273,6 +255,7 @@ gsap.registerPlugin(ScrollTrigger);
 const route = useRoute();
 const router = useRouter();
 const { scrollTo } = useSmoothScroll();
+const { siteSettings, headerSocialLinks } = usePortfolioData();
 
 withDefaults(
   defineProps<{
@@ -325,7 +308,7 @@ let copyTimeout: number | null = null;
 
 const handleCopyEmail = async () => {
   try {
-    await navigator.clipboard.writeText('mnairmidhun@gmail.com');
+    await navigator.clipboard.writeText(siteSettings.value.contactEmail);
     copied.value = true;
     if (copyTimeout) clearTimeout(copyTimeout);
     copyTimeout = window.setTimeout(() => {

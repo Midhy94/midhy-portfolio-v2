@@ -1,13 +1,13 @@
 <template>
   <div ref="archiveRootRef" class="pinterest-archive-page" :class="{ 'modal-open': !!activePin }">
     <!-- Living Dynamic Mesh Hero Stage with Embedded Navbar -->
-    <InnerHeroStage mode="works" :colors="[...HERO_STAGE_PALETTES.archive]">
+    <InnerHeroStage mode="works" :colors="[...siteSettings.heroStagePalettes.archive]">
       <div class="archive-hero-inner">
         <h1 class="archive-headline font-serif">
-          All projects, systems &amp; experiments.
+          {{ archiveHero.headline }}
         </h1>
         <p class="archive-description font-sans">
-          A visual catalog of production interfaces, design system architectures, and interaction experiments crafted across fintech, SaaS, hospitality, and AI-assisted workflows.
+          {{ archiveHero.description }}
         </p>
       </div>
     </InnerHeroStage>
@@ -224,449 +224,53 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
-import { HERO_STAGE_PALETTES } from '@/data/portfolioData';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import InnerHeroStage from '@/components/common/InnerHeroStage.vue';
 import LiquidCursorPill from '@/components/common/LiquidCursorPill.vue';
 
 const router = useRouter();
 const archiveRootRef = ref<HTMLElement | null>(null);
+const { siteSettings, sections, archiveCategories, resolvedArchivePins } = usePortfolioData();
 
-// Pinterest Category Filter Tabs (Left-aligned)
-const categories = [
-  { id: 'all', label: 'All' },
-  { id: 'fintech', label: 'Fintech & Web3' },
-  { id: 'systems', label: 'Design Systems' },
-  { id: 'product', label: 'Product UX' },
-  { id: 'ai', label: 'AI & Experiments' },
-  { id: 'motion', label: 'Micro UI & Motion' }
-];
+const archiveHero = computed(() => sections.value.archive_hero);
+const categories = archiveCategories;
+const allPins = resolvedArchivePins;
 
 const selectedCategory = ref<string>('all');
 
-interface PinterestPin {
-  id: number;
-  slug?: string;
-  code: string;
-  title: string;
-  category: 'fintech' | 'systems' | 'product' | 'ai' | 'motion';
-  categoryLabel: string;
-  year: string;
-  aspectClass: 'aspect-tall' | 'aspect-medium' | 'aspect-extra-tall' | 'aspect-square' | 'aspect-wide';
-  theme: 'dark' | 'terracotta' | 'paper' | 'moss' | 'navy';
-  gradient: string;
-  pixelWord: string;
-  mockupType: 'chart' | 'toggle' | 'code' | 'stats' | 'none';
-  statVal?: string;
-  statLbl?: string;
-  hasCaseStudy: boolean;
-  summary: string;
-  tags: string[];
-}
+type ArchivePinView = (typeof allPins.value)[number];
 
-// 22 Curated High-Fidelity Pins with Rich Editorial Overviews
-const allPins: PinterestPin[] = [
-  {
-    id: 1,
-    slug: 'payment-platform',
-    code: '01 / SAAS',
-    title: 'European Online Payment Platform',
-    category: 'fintech',
-    categoryLabel: 'Fintech',
-    year: '2023',
-    aspectClass: 'aspect-tall',
-    theme: 'dark',
-    gradient: 'linear-gradient(145deg, #181614 0%, #25221F 100%)',
-    pixelWord: 'PAYMENT',
-    mockupType: 'stats',
-    statVal: '500K+',
-    statLbl: 'ACTIVE USERS',
-    hasCaseStudy: true,
-    summary: 'Architecting high-volume cross-border checkout flows with progressive disclosure of fees and tactile validation states across European markets.',
-    tags: ['Product UX', 'Fintech', 'Design Tokens', 'Checkout Flow']
-  },
-  {
-    id: 2,
-    slug: 'product-design-system',
-    code: '02 / SYSTEM',
-    title: 'Enterprise Multi-Tier Token Hierarchy',
-    category: 'systems',
-    categoryLabel: 'Design Systems',
-    year: '2024',
-    aspectClass: 'aspect-medium',
-    theme: 'navy',
-    gradient: 'linear-gradient(145deg, #111827 0%, #1F2937 100%)',
-    pixelWord: 'TOKENS',
-    mockupType: 'code',
-    hasCaseStudy: true,
-    summary: 'A unified three-layer token hierarchy (Primitive → Semantic → Component) governing 80+ accessible components across 10+ distributed teams.',
-    tags: ['Tokens Studio', 'Figma Variables', 'WCAG AA', 'Design Tokens']
-  },
-  {
-    id: 3,
-    slug: 'crypto-wallet-vault',
-    code: '03 / WEB3',
-    title: 'Multi-Sig Cold Storage Vault Signing',
-    category: 'fintech',
-    categoryLabel: 'Web3 & Security',
-    year: '2024',
-    aspectClass: 'aspect-extra-tall',
-    theme: 'dark',
-    gradient: 'linear-gradient(160deg, #131211 0%, #221E1B 60%, #301F18 100%)',
-    pixelWord: 'VAULT',
-    mockupType: 'stats',
-    statVal: '100%',
-    statLbl: 'SIGNING SECURITY',
-    hasCaseStudy: true,
-    summary: 'Multi-signature air-gapped signing journey with transaction state simulation to prevent blind signing and phishing attacks.',
-    tags: ['Multi-Sig', 'Cryptographic UX', 'Web3', 'Security']
-  },
-  {
-    id: 4,
-    slug: 'clinical-telemetry-dashboard',
-    code: '04 / ICU',
-    title: 'Clinical Telemetry Monitor & Vitals',
-    category: 'product',
-    categoryLabel: 'Clinical UX',
-    year: '2024',
-    aspectClass: 'aspect-square',
-    theme: 'moss',
-    gradient: 'linear-gradient(145deg, #152217 0%, #223525 100%)',
-    pixelWord: 'VITALS',
-    mockupType: 'chart',
-    hasCaseStudy: true,
-    summary: 'High-density ICU real-time patient monitor engineered with color-isolated alert tiers to prevent clinical alarm fatigue.',
-    tags: ['Healthcare', 'Real-Time', 'High Density UI', 'Ergonomics']
-  },
-  {
-    id: 5,
-    slug: 'ai-workflow-canvas',
-    code: '05 / AI CANVAS',
-    title: 'Generative AI Node Workflow Canvas',
-    category: 'ai',
-    categoryLabel: 'Generative AI',
-    year: '2024',
-    aspectClass: 'aspect-wide',
-    theme: 'dark',
-    gradient: 'linear-gradient(145deg, #1F1410 0%, #3D1F16 100%)',
-    pixelWord: 'WORKFLOW',
-    mockupType: 'stats',
-    statVal: '3x',
-    statLbl: 'ITERATION LIFT',
-    hasCaseStudy: true,
-    summary: 'Node-based visual orchestration canvas allowing designers and engineers to chain LLMs, vector memory, and image generation tools seamlessly.',
-    tags: ['Generative AI', 'Infinite Canvas', 'Node Graph', 'LLM UI']
-  },
-  {
-    id: 6,
-    slug: 'tokens-studio-cli',
-    code: '06 / DEVTOOLS',
-    title: 'Bidirectional Tokens Studio CLI Pipeline',
-    category: 'systems',
-    categoryLabel: 'Developer Tools',
-    year: '2024',
-    aspectClass: 'aspect-medium',
-    theme: 'dark',
-    gradient: 'linear-gradient(145deg, #18191E 0%, #2A2D35 100%)',
-    pixelWord: 'PIPELINE',
-    mockupType: 'code',
-    hasCaseStudy: true,
-    summary: 'Automated GitHub PR pipeline exporting Figma design tokens directly into SCSS and Tailwind variables with zero manual code changes.',
-    tags: ['Automation', 'CLI', 'GitHub Actions', 'SCSS']
-  },
-  {
-    id: 7,
-    slug: 'hospitality-booking-flow',
-    code: '07 / LUXURY',
-    title: 'Hospitality Luxury Room Booking Flow',
-    category: 'product',
-    categoryLabel: 'Product UX',
-    year: '2023',
-    aspectClass: 'aspect-tall',
-    theme: 'terracotta',
-    gradient: 'linear-gradient(155deg, #7A2E19 0%, #A84325 100%)',
-    pixelWord: 'BOOKING',
-    mockupType: 'stats',
-    statVal: '+18%',
-    statLbl: 'CHECKOUT RATE',
-    hasCaseStudy: true,
-    summary: 'Eliminating friction in boutique luxury reservations with an ergonomic date picker, instant currency conversion, and visual suite comparison.',
-    tags: ['Hospitality', 'Booking UX', 'Mobile First', 'Conversion']
-  },
-  {
-    id: 8,
-    slug: 'marketing-website',
-    code: '08 / BRAND',
-    title: 'Fintech Narrative Marketing Experience',
-    category: 'fintech',
-    categoryLabel: 'Brand & Web',
-    year: '2022',
-    aspectClass: 'aspect-extra-tall',
-    theme: 'dark',
-    gradient: 'linear-gradient(150deg, #101010 0%, #262422 100%)',
-    pixelWord: 'EDITORIAL',
-    mockupType: 'chart',
-    hasCaseStudy: true,
-    summary: 'Award-winning narrative marketing website with smooth GSAP animations, tactile micro-interactions, and 100% Lighthouse performance.',
-    tags: ['Brand Identity', 'Editorial', 'Creative Dev', 'Motion']
-  },
-  {
-    id: 9,
-    slug: 'this-portfolio',
-    code: '09 / PORTFOLIO',
-    title: 'Dual-Mode Portfolio & Creative Dev',
-    category: 'ai',
-    categoryLabel: 'AI & Engineering',
-    year: '2024',
-    aspectClass: 'aspect-square',
-    theme: 'dark',
-    gradient: 'linear-gradient(145deg, #161514 0%, #282522 100%)',
-    pixelWord: 'PORTAL',
-    mockupType: 'toggle',
-    hasCaseStudy: true,
-    summary: 'An editorial design system with dual modes (Profile / Projects), frosted glass navigation capsules, and high-performance Vue 3 architecture.',
-    tags: ['Vue 3', 'TypeScript', 'SCSS', 'Creative Development']
-  },
-  {
-    id: 10,
-    code: '10 / MOTION',
-    title: 'Tactile Button Press States & Haptics',
-    category: 'motion',
-    categoryLabel: 'Motion Design',
-    year: '2024',
-    aspectClass: 'aspect-medium',
-    theme: 'dark',
-    gradient: 'linear-gradient(145deg, #1E1B18 0%, #352F2A 100%)',
-    pixelWord: 'TACTILE',
-    mockupType: 'toggle',
-    hasCaseStudy: false,
-    summary: 'Micro-interaction physics study modeling spring-damped button press depressions and surface resistance curves for mobile touch screens.',
-    tags: ['Micro-Interactions', 'Spring Physics', 'Tactile UI']
-  },
-  {
-    id: 11,
-    code: '11 / GLASS',
-    title: 'Liquid Glass Floating Navigation Pill',
-    category: 'motion',
-    categoryLabel: 'Micro UI',
-    year: '2024',
-    aspectClass: 'aspect-wide',
-    theme: 'dark',
-    gradient: 'linear-gradient(145deg, #1B1E22 0%, #2F3740 100%)',
-    pixelWord: 'CAPSULE',
-    mockupType: 'toggle',
-    hasCaseStudy: false,
-    summary: 'Refined neutral frosted glass capsule with bottom specular highlights and seamless sliding segmented thumb physics.',
-    tags: ['Glassmorphism', 'CSS Shaders', 'iOS Physics']
-  },
-  {
-    id: 12,
-    slug: 'clinical-telemetry-dashboard',
-    code: '12 / ALERTS',
-    title: 'ICU Alarm Fatigue Suppression Matrix',
-    category: 'product',
-    categoryLabel: 'Healthcare UX',
-    year: '2024',
-    aspectClass: 'aspect-tall',
-    theme: 'moss',
-    gradient: 'linear-gradient(155deg, #172419 0%, #283F2B 100%)',
-    pixelWord: 'MONITOR',
-    mockupType: 'chart',
-    hasCaseStudy: true,
-    summary: 'Adaptive noise suppression algorithms mapped to patient condition stability tiers, reducing unnecessary nurse disruptions by 40%.',
-    tags: ['Clinical Ergonomics', 'Medical Design', 'Alarm Fatigue']
-  },
-  {
-    id: 13,
-    slug: 'payment-platform',
-    code: '13 / FX',
-    title: 'Cross-Border FX Fee Transparency Modal',
-    category: 'fintech',
-    categoryLabel: 'Fintech',
-    year: '2023',
-    aspectClass: 'aspect-medium',
-    theme: 'dark',
-    gradient: 'linear-gradient(145deg, #1A1715 0%, #302A26 100%)',
-    pixelWord: 'EXCHANGE',
-    mockupType: 'stats',
-    statVal: '0%',
-    statLbl: 'HIDDEN FEES',
-    hasCaseStudy: true,
-    summary: 'Clear fee breakdown module displaying interbank exchange spreads, processing fees, and delivery timestamps in real time.',
-    tags: ['Transparency', 'Fintech', 'Modal UX']
-  },
-  {
-    id: 14,
-    slug: 'ai-workflow-canvas',
-    code: '14 / PROMPT',
-    title: 'Multi-Agent LLM Prompt Playground',
-    category: 'ai',
-    categoryLabel: 'AI Tooling',
-    year: '2024',
-    aspectClass: 'aspect-extra-tall',
-    theme: 'navy',
-    gradient: 'linear-gradient(160deg, #111422 0%, #202742 100%)',
-    pixelWord: 'AGENT',
-    mockupType: 'code',
-    hasCaseStudy: true,
-    summary: 'Side-by-side prompt experimentation environment with token usage cost meters, latency gauges, and semantic similarity scoring.',
-    tags: ['Prompt Engineering', 'AI Workspace', 'Evaluation']
-  },
-  {
-    id: 15,
-    slug: 'product-design-system',
-    code: '15 / PALETTE',
-    title: 'Dark Mode Contrast & Semantic Scales',
-    category: 'systems',
-    categoryLabel: 'Design Tokens',
-    year: '2024',
-    aspectClass: 'aspect-square',
-    theme: 'dark',
-    gradient: 'linear-gradient(145deg, #141414 0%, #2C2C2C 100%)',
-    pixelWord: 'CONTRAST',
-    mockupType: 'chart',
-    hasCaseStudy: true,
-    summary: 'Strict APCA and WCAG contrast ratio calculations ensuring accessible readability across both OLED dark backgrounds and oyster paper surfaces.',
-    tags: ['Accessibility', 'APCA', 'Color Systems']
-  },
-  {
-    id: 16,
-    slug: 'crypto-wallet-vault',
-    code: '16 / SHARD',
-    title: 'Shamir Secret Sharing Key Recovery',
-    category: 'fintech',
-    categoryLabel: 'Web3 & Cryptography',
-    year: '2024',
-    aspectClass: 'aspect-tall',
-    theme: 'dark',
-    gradient: 'linear-gradient(155deg, #181413 0%, #332420 100%)',
-    pixelWord: 'RECOVERY',
-    mockupType: 'stats',
-    statVal: '3 of 5',
-    statLbl: 'SHARDS THRESHOLD',
-    hasCaseStudy: true,
-    summary: 'Social key reconstruction interface enabling non-technical users to securely recover cryptographic seeds without centralized custody.',
-    tags: ['Cryptography', 'Key Management', 'Social Recovery']
-  },
-  {
-    id: 17,
-    slug: 'hospitality-booking-flow',
-    code: '17 / SUITE',
-    title: 'Room Tier Comparison & Amenities Grid',
-    category: 'product',
-    categoryLabel: 'Product UX',
-    year: '2023',
-    aspectClass: 'aspect-medium',
-    theme: 'terracotta',
-    gradient: 'linear-gradient(150deg, #87341D 0%, #B84B2B 100%)',
-    pixelWord: 'PENTHOUSE',
-    mockupType: 'stats',
-    statVal: '4.9 ★',
-    statLbl: 'GUEST RATING',
-    hasCaseStudy: true,
-    summary: 'Side-by-side suite comparison cards showcasing square footage, private terraces, and dining inclusions with instant date re-calculation.',
-    tags: ['UI Design', 'Hospitality', 'Comparison Matrix']
-  },
-  {
-    id: 18,
-    code: '18 / TYPO',
-    title: 'Editorial Typography & Scale System',
-    category: 'systems',
-    categoryLabel: 'Design Engineering',
-    year: '2024',
-    aspectClass: 'aspect-extra-tall',
-    theme: 'paper',
-    gradient: 'linear-gradient(160deg, #EBE8E1 0%, #D8D4CA 100%)',
-    pixelWord: 'SERIF',
-    mockupType: 'stats',
-    statVal: '1.25',
-    statLbl: 'MODULAR RATIO',
-    hasCaseStudy: false,
-    summary: 'Modular type scale pairing the literary dignity of Newsreader serif with Plus Jakarta Sans and Merriweather Sans display accents.',
-    tags: ['Typography', 'Editorial', 'Design Engineering']
-  },
-  {
-    id: 19,
-    slug: 'clinical-telemetry-dashboard',
-    code: '19 / ECG',
-    title: 'Continuous ECG Rhythm Waveform Widget',
-    category: 'product',
-    categoryLabel: 'Healthcare UI',
-    year: '2024',
-    aspectClass: 'aspect-square',
-    theme: 'moss',
-    gradient: 'linear-gradient(145deg, #121F14 0%, #1F3323 100%)',
-    pixelWord: 'RHYTHM',
-    mockupType: 'chart',
-    hasCaseStudy: true,
-    summary: 'Hardware-accelerated SVG ECG canvas rendering multi-lead waveforms at 60 FPS with arrhythmia alert markers.',
-    tags: ['ECG', 'Data Viz', 'Healthcare Technology']
-  },
-  {
-    id: 20,
-    slug: 'tokens-studio-cli',
-    code: '20 / SYNC',
-    title: 'GitHub PR Automated Token Sync Hook',
-    category: 'systems',
-    categoryLabel: 'Developer Tools',
-    year: '2024',
-    aspectClass: 'aspect-medium',
-    theme: 'dark',
-    gradient: 'linear-gradient(145deg, #15161A 0%, #23252E 100%)',
-    pixelWord: 'ACTIONS',
-    mockupType: 'code',
-    hasCaseStudy: true,
-    summary: 'Webhook integrating Figma plugin token diffs into automated pull request summaries with visual contrast delta checks.',
-    tags: ['CI/CD', 'GitHub Actions', 'Design Tokens']
-  },
-  {
-    id: 21,
-    code: '21 / SPRING',
-    title: 'Spring Physics Segmented Thumb Capsule',
-    category: 'motion',
-    categoryLabel: 'Micro Interaction',
-    year: '2024',
-    aspectClass: 'aspect-wide',
-    theme: 'dark',
-    gradient: 'linear-gradient(145deg, #1C1917 0%, #322B27 100%)',
-    pixelWord: 'PHYSICS',
-    mockupType: 'toggle',
-    hasCaseStudy: false,
-    summary: 'Damped spring equation `f = -k*x - c*v` providing tactile momentum when toggling between portfolio experiences.',
-    tags: ['Physics', 'Animation', 'Mathematics']
-  },
-  {
-    id: 22,
-    slug: 'payment-platform',
-    code: '22 / BILLING',
-    title: 'Subscription Breakdown & Invoice Ledger',
-    category: 'fintech',
-    categoryLabel: 'Fintech',
-    year: '2023',
-    aspectClass: 'aspect-tall',
-    theme: 'dark',
-    gradient: 'linear-gradient(155deg, #151312 0%, #2A2420 100%)',
-    pixelWord: 'LEDGER',
-    mockupType: 'stats',
-    statVal: '100%',
-    statLbl: 'AUDIT COMPLIANT',
-    hasCaseStudy: true,
-    summary: 'Consolidated billing timeline with automated tax invoice PDF downloads and VAT exemption status flags.',
-    tags: ['Billing', 'SaaS Accounting', 'Enterprise UX']
+// Reset filter safely if an active category is unpublished remotely
+watch(categories, (nextCats) => {
+  if (!nextCats.some((cat) => cat.id === selectedCategory.value)) {
+    selectedCategory.value = 'all';
   }
-];
+});
 
 // Computed filtered pins based on active tab
 const filteredPins = computed(() => {
-  if (selectedCategory.value === 'all') return allPins;
-  return allPins.filter(p => p.category === selectedCategory.value);
+  if (selectedCategory.value === 'all') return allPins.value;
+  const activeCat = categories.value.find((cat) => cat.id === selectedCategory.value);
+  return allPins.value.filter(
+    (pin) =>
+      (activeCat?.categoryId && pin.categoryId === activeCat.categoryId) ||
+      pin.category === selectedCategory.value ||
+      pin.categorySlug === selectedCategory.value
+  );
 });
 
 // View Modal State
-const activePin = ref<PinterestPin | null>(null);
+const activePin = ref<ArchivePinView | null>(null);
 
-const openPinView = (pin: PinterestPin) => {
+watch(allPins, (pins) => {
+  if (!activePin.value) return;
+  const refreshed = pins.find((p) => p.id === activePin.value?.id);
+  activePin.value = refreshed ?? null;
+});
+
+const openPinView = (pin: ArchivePinView) => {
   activePin.value = pin;
 };
 
@@ -677,13 +281,14 @@ const closePinView = () => {
 const stepPin = (step: number) => {
   if (!activePin.value) return;
   const list = filteredPins.value;
-  const currentIndex = list.findIndex(p => p.id === activePin.value?.id);
+  const currentIndex = list.findIndex((p) => p.id === activePin.value?.id);
   if (currentIndex === -1) return;
   const nextIndex = (currentIndex + step + list.length) % list.length;
   activePin.value = list[nextIndex];
 };
 
 const goToCaseStudy = (slug: string) => {
+  if (!activePin.value?.hasCaseStudy || !slug) return;
   router.push(`/work/${slug}`);
 };
 

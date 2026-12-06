@@ -3,12 +3,17 @@
     <div class="gallery-container container-editorial">
       <!-- Section Header -->
       <div class="gallery-header">
-        <h2 id="gallery-heading" class="gallery-title font-serif">More projects</h2>
+        <h2 id="gallery-heading" class="gallery-title font-serif">{{ galleryHeading }}</h2>
         <span class="gallery-count font-mono">{{ projects.length }} projects</span>
       </div>
 
+      <!-- Empty state when all gallery projects are unpublished remotely -->
+      <div v-if="projects.length === 0" class="gallery-empty">
+        <p class="gallery-empty-text font-sans">No additional projects are currently published.</p>
+      </div>
+
       <!-- 2-Column Masonry Layout (Desktop & Tablet) -->
-      <div class="projects-masonry">
+      <div v-else class="projects-masonry">
         <div class="masonry-col">
           <ProjectCard
             v-for="item in leftColumn"
@@ -29,7 +34,7 @@
       </div>
 
       <!-- Linear Stack (Mobile Viewports <= 800px) -->
-      <div class="projects-stack-mobile">
+      <div v-if="projects.length > 0" class="projects-stack-mobile">
         <ProjectCard
           v-for="item in projects"
           :key="item.id"
@@ -44,18 +49,19 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Project } from '@/types/portfolio';
-import { WORKS_CONTENT } from '@/data/portfolioData';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import ProjectCard from './ProjectCard.vue';
 
 defineEmits<{
   (e: 'open-case-study', project: Project): void;
 }>();
 
-const projects = WORKS_CONTENT.projects;
+const { sections, galleryWorkProjects: projects } = usePortfolioData();
+const galleryHeading = computed(() => sections.value.works_hero.galleryTitle || 'More projects');
 
 // Split into left and right columns for true masonry stacking
-const leftColumn = computed(() => projects.filter((_, idx) => idx % 2 === 0));
-const rightColumn = computed(() => projects.filter((_, idx) => idx % 2 === 1));
+const leftColumn = computed(() => projects.value.filter((_, idx) => idx % 2 === 0));
+const rightColumn = computed(() => projects.value.filter((_, idx) => idx % 2 === 1));
 </script>
 
 <style scoped lang="scss">
@@ -84,6 +90,11 @@ const rightColumn = computed(() => projects.filter((_, idx) => idx % 2 === 1));
       font-size: 0.875rem;
       color: var(--color-muted);
     }
+  }
+
+  .gallery-empty {
+    padding: 3rem 0;
+    color: var(--color-muted);
   }
 
   // Masonry 2-column container: cards stack to correct spacing with zero gaps

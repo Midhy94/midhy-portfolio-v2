@@ -4,11 +4,11 @@
       <div class="footer-top-row">
         <div class="footer-content">
           <h2 class="footer-headline font-serif">
-            {{ mode === 'works' ? FOOTER_CONTENT.works.headline : FOOTER_CONTENT.personal.headline }}
+            {{ mode === 'works' ? siteSettings.footerWorksHeadline : siteSettings.footerPersonalHeadline }}
           </h2>
 
           <p class="footer-subtext">
-            {{ mode === 'works' ? FOOTER_CONTENT.works.subtext : FOOTER_CONTENT.personal.subtext }}
+            {{ mode === 'works' ? siteSettings.footerWorksSubtext : siteSettings.footerPersonalSubtext }}
           </p>
 
           <!-- Interactive Copy-to-Clipboard Email Box -->
@@ -17,7 +17,7 @@
             class="email-action-box"
             :class="{ copied }"
             @click="handleCopyEmail"
-            :aria-label="copied ? 'Email copied to clipboard' : 'Click to copy email address mnairmidhun@gmail.com'"
+            :aria-label="copied ? 'Email copied to clipboard' : `Click to copy email address ${siteSettings.contactEmail}`"
           >
             <span class="email-prompt">
               <template v-if="copied">
@@ -25,7 +25,7 @@
               </template>
               <template v-else>
                 <span class="prompt-label">Drop me an email directly at —</span>
-                <span class="prompt-address">{{ FOOTER_CONTENT.email }}</span>
+                <span class="prompt-address">{{ siteSettings.contactEmail }}</span>
               </template>
             </span>
             <span class="email-action-hint">
@@ -37,11 +37,11 @@
         <!-- Right Side: Social Links & Live Status Widget (Matching user screenshots) -->
         <div class="footer-aside">
           <!-- Social Links Column (Matching fluid hover & color fade) -->
-          <nav class="footer-social-column" aria-label="Social Profiles">
+          <nav v-if="footerSocialLinks.length" class="footer-social-column" aria-label="Social Profiles">
             <a
-              v-for="social in FOOTER_CONTENT.socials"
-              :key="social.label"
-              :href="social.href"
+              v-for="social in footerSocialLinks"
+              :key="social.id"
+              :href="social.url"
               target="_blank"
               rel="noopener noreferrer"
               class="footer-social-link"
@@ -125,12 +125,12 @@
       <!-- Bottom baseline metadata -->
       <div class="footer-baseline">
         <div class="baseline-left">
-          <span>{{ FOOTER_CONTENT.copyright }}</span>
+          <span>{{ siteSettings.copyrightText }}</span>
           <span class="baseline-divider">/</span>
-          <span>Alappuzha, Kerala, India</span>
+          <span>{{ siteSettings.locationFull }}</span>
         </div>
         <div class="baseline-right">
-          <span class="designer-role">{{ FOOTER_CONTENT.roleLabel }}</span>
+          <span class="designer-role">{{ siteSettings.roleLabel }}</span>
         </div>
       </div>
     </div>
@@ -142,10 +142,12 @@ import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import type { PortfolioMode } from '@/types/portfolio';
-import { FOOTER_CONTENT } from '@/data/portfolioData';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import { useClipboard } from '@/composables/useClipboard';
 
 gsap.registerPlugin(ScrollTrigger);
+
+const { siteSettings, footerSocialLinks } = usePortfolioData();
 
 const props = withDefaults(
   defineProps<{
@@ -160,7 +162,7 @@ const props = withDefaults(
 const { copied, copy } = useClipboard();
 
 const handleCopyEmail = () => {
-  copy(FOOTER_CONTENT.email);
+  copy(siteSettings.value.contactEmail);
 };
 
 // Signature footer logo animation with GSAP ScrollTrigger (Matching Auxia.io)

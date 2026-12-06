@@ -1,8 +1,8 @@
 <template>
   <div class="media-gallery" :class="`layout-${media.layout}`">
     <figure
-      v-for="(item, idx) in media.items"
-      :key="idx"
+      v-for="(item, idx) in safeItems"
+      :key="item.src + '-' + idx"
       class="media-figure"
     >
       <button
@@ -13,7 +13,7 @@
         @click="openLightbox(item)"
       >
         <img
-          :src="item.src"
+          :src="item.safeSrc"
           :alt="item.alt"
           loading="lazy"
           decoding="async"
@@ -53,7 +53,7 @@
               </button>
             </header>
             <div class="lightbox-stage">
-              <img :src="lightboxItem.src" :alt="lightboxItem.alt" class="lightbox-img">
+              <img :src="lightboxItem.safeSrc" :alt="lightboxItem.alt" class="lightbox-img">
             </div>
           </div>
         </div>
@@ -63,21 +63,36 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import type { CaseStudyMediaBlock, CaseStudyMediaItem } from '@/types/portfolio';
 
-defineProps<{
+const props = defineProps<{
   media: CaseStudyMediaBlock;
 }>();
 
-const lightboxItem = ref<CaseStudyMediaItem | null>(null);
+const { safeUrl } = usePortfolioData();
+const safeItems = computed(() =>
+  props.media.items
+    .map((item) => {
+      const safeSrc = safeUrl(item.src, true);
+      return safeSrc ? { ...item, safeSrc } : null;
+    })
+    .filter((item): item is CaseStudyMediaItem & { safeSrc: string } => item !== null)
+);
+
+const lightboxItem = ref<(CaseStudyMediaItem & { safeSrc: string }) | null>(null);
+
+watch(safeItems, () => {
+  if (lightboxItem.value) closeLightbox();
+});
 
 function resolveAspect(aspect?: CaseStudyMediaItem['aspect']): string {
   if (!aspect || aspect === 'auto') return 'auto';
   return aspect.replace('/', ' / ');
 }
 
-function openLightbox(item: CaseStudyMediaItem) {
+function openLightbox(item: CaseStudyMediaItem & { safeSrc: string }) {
   lightboxItem.value = item;
   document.body.style.overflow = 'hidden';
 }

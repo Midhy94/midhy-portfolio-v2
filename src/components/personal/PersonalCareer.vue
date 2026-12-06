@@ -5,18 +5,18 @@
       <div class="career-sidebar">
         <div class="sidebar-sticky">
           <h2 id="career-heading" class="career-pixel-title font-pixel">
-            <span>10+</span>
-            <span>years, Four</span>
-            <span class="accent-word">teams.</span>
+            <template v-for="(line, lIdx) in careerHeadlineLines" :key="lIdx">
+              <span :class="{ 'accent-word': lIdx === careerHeadlineLines.length - 1 }">{{ line }}</span>
+            </template>
           </h2>
         </div>
       </div>
 
       <!-- Right Column: Timeline Rows -->
       <div class="career-content">
-        <div class="milestones-list">
+        <div v-if="experienceItems.length" class="milestones-list">
           <div
-            v-for="item in careerData.milestones"
+            v-for="item in experienceItems"
             :key="item.id"
             class="milestone-row"
           >
@@ -47,9 +47,21 @@
 </template>
 
 <script setup lang="ts">
-import { PERSONAL_CONTENT } from '@/data/portfolioData';
+import { computed } from 'vue';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 
-const careerData = PERSONAL_CONTENT.career;
+const { sections, experienceItems } = usePortfolioData();
+
+const careerHeadlineLines = computed(() => {
+  const raw = sections.value.about_story.careerPixelTitle.trim();
+  if (raw === 'Ten+ years, Four teams.') {
+    return ['10+', 'years, Four', 'teams.'];
+  }
+  const words = raw.split(/\s+/).filter(Boolean);
+  if (words.length <= 2) return words;
+  const last = words.pop()!;
+  return [words[0], words.slice(1).join(' '), last];
+});
 </script>
 
 <style scoped lang="scss">

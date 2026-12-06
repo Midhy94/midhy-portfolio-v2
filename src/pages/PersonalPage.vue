@@ -12,13 +12,13 @@
       <div class="bridge-container container-editorial">
         <div class="bridge-card">
           <div class="bridge-text">
-            <h2 class="bridge-title font-serif">10+ years across fintech, SaaS &amp; hospitality.</h2>
+            <h2 class="bridge-title font-serif">{{ careerBridge.title }}</h2>
             <p class="bridge-desc">
-              Explore Midhun's complete career timeline since 2012, verified achievements, certifications, and AI-assisted design-to-code toolkit.
+              {{ careerBridge.description }}
             </p>
           </div>
-          <RouterLink to="/about" class="bridge-link-btn">
-            Read full career story →
+          <RouterLink :to="safeBridgeRoute" class="bridge-link-btn">
+            {{ careerBridge.ctaLabel }}
           </RouterLink>
         </div>
       </div>
@@ -27,7 +27,9 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useRouter } from 'vue-router';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import PersonalHero from '@/components/personal/PersonalHero.vue';
 import ScrollStatementSection from '@/components/personal/ScrollStatementSection.vue';
 import PersonalSelectedWorks from '@/components/personal/PersonalSelectedWorks.vue';
@@ -36,6 +38,9 @@ import PersonalIdentity from '@/components/personal/PersonalIdentity.vue';
 import PersonalStats from '@/components/personal/PersonalStats.vue';
 
 const router = useRouter();
+const { sections, safeUrl } = usePortfolioData();
+const careerBridge = computed(() => sections.value.career_bridge);
+const safeBridgeRoute = computed(() => safeUrl(careerBridge.value.ctaRoute, true) || '/about');
 </script>
 
 <style scoped lang="scss">

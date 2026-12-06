@@ -35,8 +35,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
-import { PERSONAL_CONTENT } from '@/data/portfolioData';
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
+import { usePortfolioData } from '@/composables/usePortfolioData';
+
+const { sections } = usePortfolioData();
 
 const props = withDefaults(
   defineProps<{
@@ -57,7 +59,7 @@ interface WordToken {
 const statementText = computed(() => {
   return (
     props.text ||
-    PERSONAL_CONTENT.statement?.text ||
+    sections.value.statement.text ||
     'We believe the strongest digital brands are built through *strategy,* not just aesthetics. Every interface is designed to capture attention, inspire action, and create lasting business *growth.*'
   );
 });
@@ -65,7 +67,7 @@ const statementText = computed(() => {
 const taglineText = computed(() => {
   return (
     props.tagline ||
-    PERSONAL_CONTENT.statement?.tagline ||
+    sections.value.statement.tagline ||
     'Performance-driven design & strategy, from vision to execution. Built for ambitious digital brands.'
   );
 });
@@ -214,6 +216,14 @@ onMounted(() => {
     }, 1000);
   });
 });
+
+watch(
+  () => words.value.length,
+  () => {
+    if (isUnmounted) return;
+    nextTick(() => updateProgressFromViewport());
+  }
+);
 
 onUnmounted(() => {
   isUnmounted = true;

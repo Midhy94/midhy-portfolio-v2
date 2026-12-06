@@ -13,8 +13,8 @@
       <div class="philosophy-sidebar">
         <div class="sidebar-sticky">
           <h2 id="philosophy-heading" class="sidebar-headline font-serif">
-            How I think<br>
-            <em class="headline-accent">&amp; build.</em>
+            {{ philosophyData.sidebarHeadlineTop }}<br>
+            <em class="headline-accent">{{ philosophyData.sidebarHeadlineAccent }}</em>
           </h2>
         </div>
       </div>
@@ -28,7 +28,7 @@
         <div class="principles-grid" @pointerleave="onGridLeave">
           <div
             v-for="(item, idx) in principles"
-            :key="idx"
+            :key="`${idx}:${item.title}`"
             :ref="el => setCardRef(el as HTMLElement | null, idx)"
             class="principle-card"
             :class="{ 'is-current': activeIndex === idx }"
@@ -56,71 +56,37 @@
       aria-hidden="true"
     >
       <div class="irc-frame">
-        <img
-          v-for="(item, idx) in principles"
-          :key="idx"
-          :src="item.image"
-          :alt="item.alt"
-          width="190"
-          height="240"
-          loading="lazy"
-          decoding="async"
-          class="irc-img"
-          :class="{ 'is-current': displayedIndex === idx }"
-        >
+        <template v-for="(item, idx) in principles" :key="`${idx}:${item.title}`">
+          <img
+            v-if="item.safeImage"
+            :src="item.safeImage"
+            :alt="item.alt"
+            width="190"
+            height="240"
+            loading="lazy"
+            decoding="async"
+            class="irc-img"
+            :class="{ 'is-current': displayedIndex === idx }"
+          >
+        </template>
       </div>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { PERSONAL_CONTENT } from '@/data/portfolioData';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 
-const philosophyData = PERSONAL_CONTENT.philosophy;
+const { sections, safeUrl } = usePortfolioData();
+const philosophyData = computed(() => sections.value.philosophy);
 
-// Curated high-relevance editorial images specifically mapped to each principle concept
-const PRINCIPLE_IMAGES = [
-  {
-    // 01 Listen first: User research, wireframing sketch on paper with "USER GOALS"
-    image: 'https://images.unsplash.com/photo-1581291518857-4e27b48ff24e?auto=format&fit=crop&w=480&h=600&q=80',
-    alt: 'UX designer sketching wireframes and user goals in research notebook'
-  },
-  {
-    // 02 Stay curious: Glowing idea bulb held in hand, questioning assumptions and probing edge cases
-    image: 'https://images.unsplash.com/photo-1507668077129-56e32842fceb?auto=format&fit=crop&w=480&h=600&q=80',
-    alt: 'Glowing light bulb held in hand representing deep curiosity and questioning assumptions'
-  },
-  {
-    // 03 Ship & learn: High-velocity rocket launch into orbit, shipping fast to real users
-    image: 'https://images.unsplash.com/photo-1541185933-ef5d8ed016c2?auto=format&fit=crop&w=480&h=600&q=80',
-    alt: 'Spacecraft rocket launch symbolizing speed, momentum, and shipping to real users'
-  },
-  {
-    // 04 Systemize early: Figma Design System with Component Library, tokens, and UI guidelines
-    image: 'https://images.unsplash.com/photo-1558655146-d09347e92766?auto=format&fit=crop&w=480&h=600&q=80',
-    alt: 'Modular design system layout with UI component library and color tokens'
-  },
-  {
-    // 05 Bridge the gap: VS Code frontend code window on MacBook Pro, connecting design with code
-    image: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=480&h=600&q=80',
-    alt: 'Clean syntax-highlighted frontend code in editor representing design and engineering convergence'
-  },
-  {
-    // 06 Keep it simple: Minimalist studio workspace with pure negative space and ruthless editing
-    image: 'https://images.unsplash.com/photo-1449247709967-d4461a6a6103?auto=format&fit=crop&w=480&h=600&q=80',
-    alt: 'Minimalist clean white studio workspace with serene negative space'
-  }
-];
-
-// Associate each principle with its verified relevant image
-const principles = computed(() => {
-  return philosophyData.principles.map((item, idx) => ({
+const principles = computed(() =>
+  philosophyData.value.principles.map((item) => ({
     ...item,
-    image: PRINCIPLE_IMAGES[idx % PRINCIPLE_IMAGES.length].image,
-    alt: PRINCIPLE_IMAGES[idx % PRINCIPLE_IMAGES.length].alt
-  }));
-});
+    safeImage: safeUrl(item.image, true),
+  }))
+);
 
 const sectionRef = ref<HTMLElement | null>(null);
 const previewRef = ref<HTMLElement | null>(null);
@@ -282,22 +248,60 @@ const onScroll = () => {
   }
 };
 
+const preloadedImageUrls = new Set<string>();
+let philosophyPreloadTriggered = false;
+let preloadObserver: IntersectionObserver | null = null;
+
+const preloadPrincipleImages = () => {
+  if (typeof window === 'undefined') return;
+  philosophyPreloadTriggered = true;
+  for (const item of principles.value) {
+    if (!item.safeImage || preloadedImageUrls.has(item.safeImage)) continue;
+    preloadedImageUrls.add(item.safeImage);
+    const img = new Image();
+    img.src = item.safeImage;
+  }
+};
+
+watch(
+  () => principles.value.map((p) => p.safeImage ?? '').join('|'),
+  () => {
+    if (displayedIndex.value >= principles.value.length) {
+      displayedIndex.value = 0;
+    }
+    if (philosophyPreloadTriggered) {
+      preloadPrincipleImages();
+    }
+  }
+);
+
 onMounted(() => {
   if (typeof window !== 'undefined') {
     canHoverQuery = window.matchMedia('(hover: hover)');
     reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     window.addEventListener('scroll', onScroll, { passive: true });
-
-    // Preload verified preview images for seamless, instant cross-fades
-    PRINCIPLE_IMAGES.forEach((item) => {
-      const img = new Image();
-      img.src = item.image;
-    });
+    if ('IntersectionObserver' in window && sectionRef.value) {
+      preloadObserver = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            preloadPrincipleImages();
+            preloadObserver?.disconnect();
+            preloadObserver = null;
+          }
+        },
+        { rootMargin: '700px 0px' }
+      );
+      preloadObserver.observe(sectionRef.value);
+    } else {
+      preloadPrincipleImages();
+    }
   }
 });
 
 onUnmounted(() => {
+  preloadObserver?.disconnect();
+  preloadObserver = null;
   if (typeof window !== 'undefined') {
     window.removeEventListener('scroll', onScroll);
   }

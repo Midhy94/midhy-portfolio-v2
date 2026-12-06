@@ -105,7 +105,8 @@
 
             <!-- Resume Download -->
             <a
-              href="/Midhun_M_Resume.pdf"
+              v-if="safeResumeUrl"
+              :href="safeResumeUrl"
               target="_blank"
               rel="noopener noreferrer"
               class="menu-link-item resume-link"
@@ -118,11 +119,11 @@
 
           <div class="menu-footer">
             <p class="designer-bio">
-              Midhun M. — Senior UI/UX &amp; Product Designer based in Alappuzha, Kerala, India. Specializing in fintech, SaaS, hospitality, design systems, and AI-assisted workflows.
+              {{ siteSettings.shortBio }}
             </p>
             <div class="footer-contacts">
-              <a href="mailto:mnairmidhun@gmail.com" class="footer-email">mnairmidhun@gmail.com</a>
-              <span class="footer-phone">+91 8921089470</span>
+              <a v-if="siteSettings.contactEmail" :href="`mailto:${siteSettings.contactEmail}`" class="footer-email">{{ siteSettings.contactEmail }}</a>
+              <span v-if="siteSettings.contactPhone" class="footer-phone">{{ siteSettings.contactPhone }}</span>
             </div>
           </div>
         </div>
@@ -134,7 +135,10 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import type { PortfolioMode } from '@/types/portfolio';
+
+const { siteSettings, safeResumeUrl } = usePortfolioData();
 
 const props = defineProps<{
   isOpen: boolean;

@@ -1,7 +1,7 @@
 <template>
   <div class="case-study-page" v-if="project && detail">
     <!-- Living Dynamic Mesh Hero Stage with Unified Embedded Navbar -->
-    <InnerHeroStage mode="works" :colors="[...HERO_STAGE_PALETTES.caseStudy]">
+    <InnerHeroStage mode="works" :colors="[...siteSettings.heroStagePalettes.caseStudy]">
       <div class="case-hero-inner">
         <nav class="case-nav-breadcrumb" aria-label="Breadcrumb">
           <RouterLink to="/work" class="back-link font-sans">
@@ -60,6 +60,7 @@
 
       <!-- Band 3: Headline Outcomes Summary Strip -->
       <section
+        v-if="detail.outcomes.length"
         id="chapter-outcomes"
         class="case-outcomes-band"
         aria-label="Verified Outcomes"
@@ -266,8 +267,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRoute } from 'vue-router';
-import { HERO_STAGE_PALETTES, WORKS_CONTENT } from '@/data/portfolioData';
-import { CASE_STUDIES_BY_SLUG } from '@/data/caseStudies';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import InnerHeroStage from '@/components/common/InnerHeroStage.vue';
 import CaseStudyCoverMockup from '@/components/works/CaseStudyCoverMockup.vue';
 import CaseStudyJourneyMap from '@/components/works/CaseStudyJourneyMap.vue';
@@ -275,33 +275,38 @@ import CaseStudyMediaGallery from '@/components/works/CaseStudyMediaGallery.vue'
 import type { Project, DetailedCaseStudy } from '@/types/portfolio';
 
 const route = useRoute();
+const { siteSettings, orderedWorkProjects, getCaseStudyBySlug } = usePortfolioData();
 
-const allProjects: Project[] = [
-  WORKS_CONTENT.featuredProject,
-  ...WORKS_CONTENT.projects
-];
+const allProjects = orderedWorkProjects;
 
 const currentIndex = computed(() => {
   const rawSlug = route.params.slug;
   const slug = Array.isArray(rawSlug) ? rawSlug[0] : rawSlug;
   if (!slug || typeof slug !== 'string' || slug.length > 100) return -1;
   const normalizedSlug = slug.trim().toLowerCase();
-  return allProjects.findIndex(p => p.slug === normalizedSlug || p.id === normalizedSlug);
+  return allProjects.value.findIndex((p) => p.slug === normalizedSlug || p.id === normalizedSlug);
 });
 
-const project = computed(() => (currentIndex.value >= 0 ? allProjects[currentIndex.value] : null));
+const project = computed<Project | null>(() =>
+  currentIndex.value >= 0 ? allProjects.value[currentIndex.value] : null
+);
 
-const nextProject = computed(() => {
-  if (currentIndex.value < 0 || allProjects.length < 2) return null;
-  return allProjects[(currentIndex.value + 1) % allProjects.length];
+const nextProject = computed<Project | null>(() => {
+  if (currentIndex.value < 0 || allProjects.value.length < 2) return null;
+  return allProjects.value[(currentIndex.value + 1) % allProjects.value.length];
 });
 
-// Build rich detailed structure dynamically from caseStudies.ts (with graceful fallback for any newly added project)
+// Resolve rich detailed structure strictly from published snapshot (or published project summary fallback)
 const detail = computed<DetailedCaseStudy | null>(() => {
   const proj = project.value;
   if (!proj) return null;
-  const rich = CASE_STUDIES_BY_SLUG[proj.slug];
-  if (rich) return rich;
+  const rich = getCaseStudyBySlug(proj.slug);
+  if (rich) {
+    return {
+      slug: rich.slug,
+      ...rich.data,
+    };
+  }
 
   const cs = proj.caseStudy;
   return {
@@ -401,7 +406,16 @@ function scrollToChapter(id: string) {
 
 function setupScrollTracking() {
   observer?.disconnect();
-  if (scrollHandler) window.removeEventListener('scroll', scrollHandler);
+  observer = null;
+  if (scrollHandler) {
+    window.removeEventListener('scroll', scrollHandler);
+    scrollHandler = null;
+  }
+
+  if (!detail.value) {
+    scrollPercent.value = 0;
+    return;
+  }
 
   if (tocItems.value.length > 0) {
     activeSectionId.value = tocItems.value[0].id;
@@ -444,6 +458,15 @@ watch(
   () => route.params.slug,
   async () => {
     window.scrollTo({ top: 0 });
+    await nextTick();
+    setupScrollTracking();
+  }
+);
+
+// Re-bind TOC observer cleanly if late remote hydration populates/changes the active case study
+watch(
+  () => `${project.value?.id ?? ''}:${detail.value?.chapters.length ?? 0}`,
+  async () => {
     await nextTick();
     setupScrollTracking();
   }

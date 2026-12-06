@@ -1,15 +1,15 @@
 <template>
   <div class="not-found-page">
-    <InnerHeroStage mode="personal" :compact="true" :colors="[...HERO_STAGE_PALETTES.minimal]">
+    <InnerHeroStage mode="personal" :compact="true" :colors="[...siteSettings.heroStagePalettes.minimal]">
       <div class="not-found-card">
-        <span class="status-badge font-mono" role="status">404 / ERROR</span>
-        <h1 id="not-found-title" class="not-found-title font-serif">Page Not Found</h1>
+        <span class="status-badge font-mono" role="status">{{ notFoundContent.badge }}</span>
+        <h1 id="not-found-title" class="not-found-title font-serif">{{ notFoundContent.title }}</h1>
         <p class="status-description font-sans">
-          The requested URL was not found on this server. This route confirms that router fallback handling is configured properly.
+          {{ notFoundContent.description }}
         </p>
         <div class="return-nav">
           <RouterLink to="/" class="home-link font-sans">
-            &larr; Return to Foundation Home
+            {{ notFoundContent.ctaLabel }}
           </RouterLink>
         </div>
       </div>
@@ -18,8 +18,12 @@
 </template>
 
 <script setup lang="ts">
-import { HERO_STAGE_PALETTES } from '@/data/portfolioData';
+import { computed } from 'vue';
+import { usePortfolioData } from '@/composables/usePortfolioData';
 import InnerHeroStage from '@/components/common/InnerHeroStage.vue';
+
+const { siteSettings } = usePortfolioData();
+const notFoundContent = computed(() => siteSettings.value.notFound);
 </script>
 
 <style scoped lang="scss">
