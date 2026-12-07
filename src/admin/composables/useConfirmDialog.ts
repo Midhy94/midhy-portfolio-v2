@@ -1,4 +1,12 @@
 import { readonly, shallowRef } from 'vue';
+import type { DiffEntry } from '@/admin/services/adminContentService';
+
+export interface ConfirmMetaRow {
+  label: string;
+  value: string;
+  mono?: boolean;
+  title?: string;
+}
 
 export interface ConfirmDialogOptions {
   title: string;
@@ -6,9 +14,20 @@ export interface ConfirmDialogOptions {
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: 'neutral' | 'danger';
+  metaRows?: ConfirmMetaRow[];
+  diffs?: DiffEntry[];
+  warningNote?: string;
 }
 
-interface PendingConfirmRequest extends Required<ConfirmDialogOptions> {
+interface PendingConfirmRequest {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  tone: 'neutral' | 'danger';
+  metaRows: ConfirmMetaRow[];
+  diffs: DiffEntry[];
+  warningNote: string | null;
   resolve: (accepted: boolean) => void;
 }
 
@@ -24,9 +43,12 @@ export function useConfirmDialog() {
       pendingRequest.value = {
         title: options.title,
         description: options.description,
-        confirmLabel: options.confirmLabel ?? 'Confirm',
+        confirmLabel: options.confirmLabel ?? 'Confirm action',
         cancelLabel: options.cancelLabel ?? 'Cancel',
         tone: options.tone ?? 'neutral',
+        metaRows: options.metaRows ?? [],
+        diffs: options.diffs ?? [],
+        warningNote: options.warningNote ?? null,
         resolve,
       };
     });

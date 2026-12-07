@@ -11,7 +11,7 @@
         </div>
 
         <div class="adm-editor-header-actions">
-          <AdmButton type="button" variant="secondary" size="sm" :loading="isLoading" @click="loadAll">
+          <AdmButton type="button" variant="secondary" size="sm" :loading="isLoading" :disabled="ctrl.isBusy.value" @click="loadAll">
             <RefreshCw :size="14" aria-hidden="true" />
             <span>Refresh</span>
           </AdmButton>
@@ -41,6 +41,7 @@
                 type="button"
                 class="adm-record-item"
                 :class="{ 'is-active': selectedId === rec.id }"
+                :disabled="ctrl.isBusy.value"
                 @click="selectRecord(rec.id)"
               >
                 <div class="adm-record-item__body">
@@ -65,7 +66,18 @@
           </ul>
         </aside>
 
-        <section v-if="selectedRecord" class="adm-card" :aria-label="`Edit ${sectionTitle(selectedRecord.sectionKey)} section`">
+        <div v-if="requestedMissingId" class="adm-missing-record" role="alert">
+          <h2>Requested section unavailable</h2>
+          <p>
+            No personal section matches requested ID <code class="font-mono">{{ requestedMissingId }}</code>.
+            Choose a section from the left rail or explicitly load the first available section.
+          </p>
+          <AdmButton type="button" variant="secondary" size="sm" @click="clearMissingSelection">
+            Select first available section
+          </AdmButton>
+        </div>
+
+        <section v-else-if="selectedRecord" :key="selectedRecord.id" class="adm-card" :aria-label="`Edit ${sectionTitle(selectedRecord.sectionKey)} section`">
           <AdmPublishToolbar
             :record="selectedRecord"
             :is-dirty="ctrl.isDirty.value"
@@ -77,13 +89,24 @@
             :publishing="ctrl.isPublishing.value"
             :busy="ctrl.isBusy.value"
             :has-conflict="ctrl.hasConflict.value"
+            :has-uncertain-outcome="ctrl.hasUncertainOutcome.value"
+            :can-save="ctrl.canSaveDraft.value"
+            :can-publish="ctrl.canPublish.value"
+            :can-discard="ctrl.canDiscardDraft.value"
+            :can-revert-local="ctrl.canRevertLocal.value"
+            :active-action="ctrl.activeOperation.value?.action ?? null"
+            :record-title="sectionTitle(selectedRecord.sectionKey)"
+            :short-id="formatShortRecordId(selectedRecord.id)"
             :error-message="ctrl.actionError.value"
             @save="ctrl.saveDraft()"
             @publish="ctrl.publishCurrent()"
             @discard="ctrl.discardChanges()"
+            @revert="ctrl.revertLocalEdits()"
             @preview="diffOpen = true"
-            @reload="loadAll"
+            @reload="ctrl.reloadOnConflict()"
           />
+
+          <fieldset :disabled="ctrl.isBusy.value" class="adm-form-fieldset">
 
           <div class="adm-section-banner">
             <div>
@@ -154,7 +177,7 @@
                   <span>Add Pillar</span>
                 </AdmButton>
               </div>
-              <div v-for="(pillar, idx) in arr('pillars')" :key="idx" class="adm-repeat-card">
+              <div v-for="(pillar, idx) in arr('pillars')" :key="`${selectedRecord.id}-pillar-${idx}`" class="adm-repeat-card">
                 <div class="adm-repeat-card__head">
                   <span class="adm-repeat-card__label font-mono">Pillar {{ idx + 1 }}</span>
                   <AdmButton
@@ -221,7 +244,7 @@
                   <span>Add Frame</span>
                 </AdmButton>
               </div>
-              <div v-for="(frame, idx) in arr('frames')" :key="idx" class="adm-repeat-card">
+              <div v-for="(frame, idx) in arr('frames')" :key="`${selectedRecord.id}-frame-${idx}`" class="adm-repeat-card">
                 <div class="adm-repeat-card__head">
                   <span class="adm-repeat-card__label font-mono">Frame {{ idx + 1 }}</span>
                   <AdmButton
@@ -272,7 +295,7 @@
                   <span>Add Highlight</span>
                 </AdmButton>
               </div>
-              <div v-for="(hl, idx) in arr('highlights')" :key="idx" class="adm-repeat-card">
+              <div v-for="(hl, idx) in arr('highlights')" :key="`${selectedRecord.id}-hl-${idx}`" class="adm-repeat-card">
                 <div class="adm-repeat-card__head">
                   <span class="adm-repeat-card__label font-mono">Highlight {{ idx + 1 }}</span>
                   <AdmButton
@@ -325,7 +348,7 @@
                   <span>Add Principle</span>
                 </AdmButton>
               </div>
-              <div v-for="(pr, idx) in arr('principles')" :key="idx" class="adm-repeat-card">
+              <div v-for="(pr, idx) in arr('principles')" :key="`${selectedRecord.id}-pr-${idx}`" class="adm-repeat-card">
                 <div class="adm-repeat-card__head">
                   <span class="adm-repeat-card__label font-mono">Principle {{ idx + 1 }}</span>
                   <AdmButton
@@ -507,6 +530,7 @@
               </div>
             </div>
           </template>
+          </fieldset>
         </section>
       </div>
     </div>
@@ -537,30 +561,39 @@ import AdmPublishToolbar from '@/admin/components/editors/AdmPublishToolbar.vue'
 import AdmDiffPreviewDialog from '@/admin/components/editors/AdmDiffPreviewDialog.vue';
 import AdmMediaUrlField from '@/admin/components/editors/AdmMediaUrlField.vue';
 import { useAdminToast } from '@/admin/composables/useAdminToast';
-import { useConfirmDialog } from '@/admin/composables/useConfirmDialog';
+import { useAdminRecordSelection } from '@/admin/composables/useAdminRecordSelection';
 import { useCmsRecordController } from '@/admin/composables/useCmsRecordController';
 import {
   classifyCmsError,
   fetchCmsRecords,
   fetchPublishedMediaOptions,
+  formatShortRecordId,
   type CmsRecord,
   type PublishedMediaOption,
 } from '@/admin/services/adminContentService';
 import type { PersonalSectionKey } from '@/schemas/portfolioSchemas';
 
 const { pushToast } = useAdminToast();
-const { confirm } = useConfirmDialog();
 
 const isLoading = ref(true);
 const loadError = ref<string | null>(null);
 const records = ref<CmsRecord<Record<string, unknown>>[]>([]);
 const mediaOptions = ref<PublishedMediaOption[]>([]);
-const selectedId = ref<string | null>(null);
 const diffOpen = ref(false);
 
-const selectedRecord = computed(
-  () => records.value.find((r) => r.id === selectedId.value) ?? null
-);
+const {
+  selectedId,
+  selectedRecord,
+  requestedMissingId,
+  syncSelectionWithRecords,
+  selectRecord,
+  clearMissingSelection,
+} = useAdminRecordSelection({
+  records,
+  isDirty: () => ctrl.isDirty.value,
+  isBusy: () => ctrl.isBusy.value,
+  itemNoun: 'section',
+});
 
 const ctrl = useCmsRecordController({
   table: 'personal_sections',
@@ -674,21 +707,6 @@ const previewSummaryText = computed(() => {
   );
 });
 
-async function selectRecord(nextId: string) {
-  if (nextId === selectedId.value) return;
-  if (ctrl.isDirty.value) {
-    const leave = await confirm({
-      title: 'Discard unsaved edits?',
-      description: 'You have unsaved edits on the current section. Switching sections will discard those local edits.',
-      confirmLabel: 'Switch section',
-      cancelLabel: 'Stay here',
-      danger: true,
-    });
-    if (!leave) return;
-  }
-  selectedId.value = nextId;
-}
-
 async function loadAll() {
   isLoading.value = true;
   loadError.value = null;
@@ -700,9 +718,8 @@ async function loadAll() {
     records.value = fetchedSections;
     mediaOptions.value = fetchedMedia;
 
-    if (!selectedId.value || !fetchedSections.some((s) => s.id === selectedId.value)) {
-      selectedId.value = fetchedSections[0]?.id ?? null;
-    } else if (selectedRecord.value) {
+    await syncSelectionWithRecords(fetchedSections);
+    if (selectedRecord.value) {
       ctrl.syncFromRecord(selectedRecord.value);
     }
   } catch (error) {

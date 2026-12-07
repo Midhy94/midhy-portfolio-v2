@@ -33,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 import { Label } from 'reka-ui';
 
 const props = withDefaults(
@@ -66,8 +66,8 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
 }>();
 
-const fallbackId = `adm-textarea-${Math.random().toString(36).slice(2, 8)}`;
-const fieldId = computed(() => props.id || fallbackId);
+const uid = useId();
+const fieldId = computed(() => props.id || `adm-textarea-${uid}`);
 const describedById = computed(() => {
   if (props.error) return `${fieldId.value}-error`;
   if (props.hint) return `${fieldId.value}-hint`;

@@ -1,4 +1,4 @@
-import { onUnmounted, ref, watch, type Ref } from 'vue';
+import { onScopeDispose, ref, watch, type Ref } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
 import { useConfirmDialog } from '@/admin/composables/useConfirmDialog';
 
@@ -7,6 +7,8 @@ export interface UnsavedChangesOptions {
   description?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  isBusy?: Ref<boolean>;
+  onBusyBlocked?: () => void;
 }
 
 /**
@@ -52,23 +54,28 @@ export function useUnsavedChanges(
 
   watch(isDirty, (dirty) => syncUnloadListener(dirty), { immediate: true });
 
-  onUnmounted(() => {
+  onScopeDispose(() => {
     if (typeof window !== 'undefined') {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     }
   });
 
   onBeforeRouteLeave(async () => {
+    if (options.isBusy?.value) {
+      options.onBusyBlocked?.();
+      return false;
+    }
+
     if (!isDirty.value || isLeavingConfirmed.value) {
       return true;
     }
 
     const accepted = await confirm({
-      title: options.title ?? 'Discard unsaved changes?',
+      title: options.title ?? 'Revert unsaved edits and leave?',
       description:
         options.description ??
-        'You have unpublished edits on this screen. Leaving now will discard your unsaved changes.',
-      confirmLabel: options.confirmLabel ?? 'Discard changes',
+        'You have unsaved local edits on this screen. Leaving now will revert your unsaved edits.',
+      confirmLabel: options.confirmLabel ?? 'Revert unsaved edits',
       cancelLabel: options.cancelLabel ?? 'Keep editing',
       tone: 'danger',
     });

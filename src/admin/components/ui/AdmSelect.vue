@@ -41,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 import {
   Label,
   SelectContent,
@@ -87,8 +87,8 @@ const emit = defineEmits<{
 }>();
 
 const { adminTheme } = useAdminTheme();
-const fallbackId = `adm-select-${Math.random().toString(36).slice(2, 8)}`;
-const selectId = computed(() => props.id || fallbackId);
+const uid = useId();
+const selectId = computed(() => props.id || `adm-select-${uid}`);
 </script>
 
 <style scoped lang="scss">

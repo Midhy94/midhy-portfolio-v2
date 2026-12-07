@@ -33,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 import AdmInput from '@/admin/components/ui/AdmInput.vue';
 import AdmSelect from '@/admin/components/ui/AdmSelect.vue';
 import {
@@ -64,7 +64,8 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
 }>();
 
-const inputId = `adm-media-${Math.random().toString(36).slice(2, 8)}`;
+const uid = useId();
+const inputId = computed(() => `adm-media-${uid}`);
 
 const mediaSelectOptions = computed(() =>
   props.mediaOptions

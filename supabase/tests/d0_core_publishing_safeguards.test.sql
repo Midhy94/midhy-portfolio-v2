@@ -141,12 +141,16 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.site_settings WHERE id = 1) THEN
     INSERT INTO public.site_settings (id, status, is_visible, published_is_visible, draft_data, published_data)
     VALUES (1, 'draft', true, false, v_valid_settings, NULL);
+  ELSE
+    UPDATE public.site_settings
+    SET draft_data = jsonb_set(v_valid_settings, '{availabilityLabel}', '"D0 Temp Safeguard Test"'::jsonb)
+    WHERE id = 1;
   END IF;
 
   INSERT INTO public.personal_sections (id, section_key, sort_order, is_visible, published_is_visible, status, draft_data, published_section_key)
   VALUES
     (v_hero_id, 'hero', 1, true, false, 'draft', v_valid_hero, NULL)
-  ON CONFLICT (section_key) DO UPDATE SET draft_data = v_valid_hero RETURNING id INTO v_hero_id;
+  ON CONFLICT (section_key) DO UPDATE SET draft_data = jsonb_set(v_valid_hero, '{greeting}', '"Hey, D0 Test Initial"'::jsonb) RETURNING id INTO v_hero_id;
 
   INSERT INTO public.personal_sections (id, section_key, sort_order, is_visible, published_is_visible, status, draft_data, published_section_key)
   VALUES
@@ -235,11 +239,15 @@ BEGIN
     END IF;
   END;
 
-  UPDATE public.personal_sections SET draft_data = v_valid_statement WHERE id = v_stmt_id;
+  UPDATE public.personal_sections
+  SET draft_data = jsonb_set(v_valid_statement, '{tagline}', '"D0 validated statement tagline"'::jsonb)
+  WHERE id = v_stmt_id;
   PERFORM public.publish_content('personal_sections', v_stmt_id::text, 'First-time valid statement publish');
 
   -- Publish valid hero draft and verify normal authenticated draft+publish succeeds
-  UPDATE public.personal_sections SET draft_data = v_valid_hero WHERE id = v_hero_id;
+  UPDATE public.personal_sections
+  SET draft_data = jsonb_set(v_valid_hero, '{greeting}', '"Hey, D0 Authenticated Publish"'::jsonb)
+  WHERE id = v_hero_id;
   PERFORM public.publish_content('personal_sections', v_hero_id::text, 'Publish valid hero as authenticated');
 
   -- D. Negative & positive tests for NULL-safe enum membership (identity.frames[].tint & highlights[].icon)
@@ -366,7 +374,11 @@ BEGIN
 
   FOREACH v_test_url IN ARRAY v_good_urls LOOP
     UPDATE public.personal_sections
-    SET draft_data = jsonb_set(v_valid_hero, '{portrait}', to_jsonb(v_test_url))
+    SET draft_data = jsonb_set(
+      jsonb_set(v_valid_hero, '{portrait}', to_jsonb(v_test_url)),
+      '{greeting}',
+      to_jsonb('Hey D0 ' || left(md5(v_test_url), 8))
+    )
     WHERE id = v_hero_id;
     PERFORM public.publish_content('personal_sections', v_hero_id::text, 'Valid URL test');
   END LOOP;
@@ -391,13 +403,19 @@ BEGIN
   v_good_routes := ARRAY['/', '/about', '/work', '/work/archive'];
   FOREACH v_test_url IN ARRAY v_good_routes LOOP
     UPDATE public.personal_sections
-    SET draft_data = jsonb_set(v_valid_bridge, '{ctaRoute}', to_jsonb(v_test_url))
+    SET draft_data = jsonb_set(
+      jsonb_set(v_valid_bridge, '{ctaRoute}', to_jsonb(v_test_url)),
+      '{ctaLabel}',
+      to_jsonb('Route ' || v_test_url)
+    )
     WHERE id = v_bridge_id;
     PERFORM public.publish_content('personal_sections', v_bridge_id::text, 'Valid ctaRoute test: ' || v_test_url);
   END LOOP;
 
   -- Restore clean valid hero draft/published before continuing
-  UPDATE public.personal_sections SET draft_data = v_valid_hero WHERE id = v_hero_id;
+  UPDATE public.personal_sections
+  SET draft_data = jsonb_set(v_valid_hero, '{greeting}', '"Hey, D0 Restored Hero"'::jsonb)
+  WHERE id = v_hero_id;
   PERFORM public.publish_content('personal_sections', v_hero_id::text, 'Restore valid hero');
 
   -- Unpublish / delete core rows must fail

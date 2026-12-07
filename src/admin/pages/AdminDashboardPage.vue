@@ -250,9 +250,19 @@
               <li v-for="ev in overview.recentAuditLogs" :key="ev.id" class="adm-activity-item">
                 <div class="adm-activity-item__top">
                   <AdmBadge :tone="auditTone(ev.action)" mono>{{ ev.action }}</AdmBadge>
-                  <span class="adm-activity-time font-mono">{{ formatRelativeTime(ev.createdAt) }}</span>
+                  <time
+                    class="adm-activity-time font-mono"
+                    :datetime="ev.createdAt"
+                    :title="formatExactTimestamp(ev.createdAt)"
+                  >
+                    {{ formatRelativeTime(ev.createdAt) }}
+                  </time>
                 </div>
-                <p class="adm-activity-entity font-mono">{{ ev.entityType }}</p>
+                <p v-if="ev.recordName" class="adm-activity-record">{{ ev.recordName }}</p>
+                <p class="adm-activity-entity font-mono" :title="ev.entityId || ev.entityType">
+                  <span>{{ ev.entityType }}</span>
+                  <span v-if="ev.shortEntityId"> · {{ ev.shortEntityId }}</span>
+                </p>
               </li>
             </ul>
           </section>
@@ -275,11 +285,29 @@
             <ul v-else class="adm-activity-list">
               <li v-for="rev in overview.recentRevisions" :key="rev.id" class="adm-activity-item">
                 <div class="adm-activity-item__top">
-                  <span class="adm-activity-entity font-mono">
-                    {{ rev.entityType }} · v{{ rev.versionNumber }}
+                  <span class="adm-activity-record">
+                    {{ rev.recordName || rev.snapshotName || rev.entityType }}
                   </span>
-                  <span class="adm-activity-time font-mono">{{ formatRelativeTime(rev.createdAt) }}</span>
+                  <AdmBadge tone="neutral" mono>v{{ rev.versionNumber }}</AdmBadge>
                 </div>
+                <div class="adm-activity-item__sub">
+                  <span class="adm-activity-entity font-mono" :title="rev.entityId">
+                    {{ rev.entityType }} · {{ rev.shortEntityId }}
+                  </span>
+                  <time
+                    class="adm-activity-time font-mono"
+                    :datetime="rev.createdAt"
+                    :title="formatExactTimestamp(rev.createdAt)"
+                  >
+                    {{ formatRelativeTime(rev.createdAt) }}
+                  </time>
+                </div>
+                <p
+                  v-if="rev.snapshotName && (!rev.recordName || rev.snapshotName !== rev.recordName)"
+                  class="adm-activity-note"
+                >
+                  Snapshot label: {{ rev.snapshotName }}{{ !rev.recordName ? ' (unresolved record)' : '' }}
+                </p>
                 <p v-if="rev.changeNote" class="adm-activity-note">{{ rev.changeNote }}</p>
               </li>
             </ul>
@@ -450,6 +478,12 @@ const formatRelativeTime = (iso: string): string => {
   if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
   if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
   return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+};
+
+const formatExactTimestamp = (iso: string): string => {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return iso;
+  return `${new Date(ms).toLocaleString()} (${iso})`;
 };
 
 onMounted(() => {
@@ -775,15 +809,36 @@ onMounted(() => {
   margin-bottom: 3px;
 }
 
+.adm-activity-item__sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--adm-space-2);
+}
+
+.adm-activity-record {
+  margin: 0 0 2px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--adm-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .adm-activity-time {
   font-size: 0.6875rem;
   color: var(--adm-text-subtle);
+  flex-shrink: 0;
 }
 
 .adm-activity-entity {
   margin: 0;
-  font-size: 0.75rem;
-  color: var(--adm-text);
+  font-size: 0.7rem;
+  color: var(--adm-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .adm-activity-note {

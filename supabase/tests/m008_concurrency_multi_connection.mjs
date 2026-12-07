@@ -275,7 +275,7 @@ COMMIT;
     await runInterleavedPair({
       name: '3: project slug rename vs held published case_study (rename blocked)',
       adminId: ids.adminId,
-      sqlAWithPause: `SELECT public.publish_content('projects', '${ids.projId}', 'conc touch proj');`,
+      sqlAWithPause: `UPDATE public.projects SET draft_data = jsonb_set(draft_data, '{summary}', '"Conc test summary race 3"') WHERE id = '${ids.projId}'; SELECT public.publish_content('projects', '${ids.projId}', 'conc touch proj');`,
       sqlB: `UPDATE public.projects SET slug = 'm008-conc-proj-renamed' WHERE id = '${ids.projId}'; SELECT public.publish_content('projects', '${ids.projId}', 'conc rename slug');`,
       validateResults: (resA, resB) => {
         assert.equal(resA.code, 0, resA.stderr);
@@ -303,7 +303,7 @@ COMMIT;
     await runInterleavedPair({
       name: '5A: project publish locks media vs concurrent delete_media_asset RPC (B blocked)',
       adminId: ids.adminId,
-      sqlAWithPause: `SELECT public.publish_content('projects', '${ids.projId}', 'lock cover media');`,
+      sqlAWithPause: `UPDATE public.projects SET draft_data = jsonb_set(draft_data, '{summary}', '"Conc test summary race 5A"') WHERE id = '${ids.projId}'; SELECT public.publish_content('projects', '${ids.projId}', 'lock cover media');`,
       sqlB: `SELECT public.delete_media_asset('${ids.mediaPubId}');`,
       expectMinBWaitMs: 200,
       validateResults: (resA, resB) => {
@@ -313,7 +313,7 @@ COMMIT;
     });
 
     // RACE 5B: direct owner-role media demotion (bypassing RPCs) competing with concurrent project hold
-    const directMediaRaceA = execPsql(`BEGIN; ${authHeaderSql(ids.adminId)} SELECT public.publish_content('projects', '${ids.projId}', 're-lock media'); SELECT pg_sleep(0.35); COMMIT;`);
+    const directMediaRaceA = execPsql(`BEGIN; ${authHeaderSql(ids.adminId)} UPDATE public.projects SET draft_data = jsonb_set(draft_data, '{summary}', '"Conc test summary race 5B"') WHERE id = '${ids.projId}'; SELECT public.publish_content('projects', '${ids.projId}', 're-lock media'); SELECT pg_sleep(0.35); COMMIT;`);
     await new Promise((r) => setTimeout(r, 90));
     const directMediaRaceB = execPsql(`BEGIN; UPDATE public.media_assets SET visibility_scope = 'draft' WHERE id = '${ids.mediaPubId}'; COMMIT;`);
     const [dmA, dmB] = await Promise.all([directMediaRaceA, directMediaRaceB]);

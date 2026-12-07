@@ -11,7 +11,7 @@
         </div>
 
         <div class="adm-editor-header-actions">
-          <AdmButton type="button" variant="secondary" size="sm" :loading="isLoading" @click="loadAll">
+          <AdmButton type="button" variant="secondary" size="sm" :loading="isLoading" :disabled="ctrl.isBusy.value" @click="loadAll">
             <RefreshCw :size="14" aria-hidden="true" />
             <span>Refresh</span>
           </AdmButton>
@@ -41,6 +41,7 @@
                 type="button"
                 class="adm-record-item"
                 :class="{ 'is-active': selectedId === rec.id }"
+                :disabled="ctrl.isBusy.value"
                 @click="selectRecord(rec.id)"
               >
                 <div class="adm-record-item__body">
@@ -64,7 +65,18 @@
           </ul>
         </aside>
 
-        <section v-if="selectedRecord" class="adm-card" :aria-label="`Edit SEO for ${selectedRecord.routeKey}`">
+        <div v-if="requestedMissingId" class="adm-missing-record" role="alert">
+          <h2>Requested route metadata unavailable</h2>
+          <p>
+            No SEO metadata record matches requested ID <code class="font-mono">{{ requestedMissingId }}</code>.
+            Select a route from the rail or load the first available route below.
+          </p>
+          <AdmButton type="button" variant="secondary" size="sm" @click="clearMissingSelection">
+            Select first available route
+          </AdmButton>
+        </div>
+
+        <section v-else-if="selectedRecord" :key="selectedRecord.id" class="adm-card" :aria-label="`Edit SEO for ${selectedRecord.routeKey}`">
           <AdmPublishToolbar
             :record="selectedRecord"
             :is-dirty="ctrl.isDirty.value"
@@ -76,14 +88,24 @@
             :publishing="ctrl.isPublishing.value"
             :busy="ctrl.isBusy.value"
             :has-conflict="ctrl.hasConflict.value"
+            :has-uncertain-outcome="ctrl.hasUncertainOutcome.value"
+            :can-save="ctrl.canSaveDraft.value"
+            :can-publish="ctrl.canPublish.value"
+            :can-discard="ctrl.canDiscardDraft.value"
+            :can-revert-local="ctrl.canRevertLocal.value"
+            :active-action="ctrl.activeOperation.value?.action ?? null"
+            :record-title="selectedRecord.routeKey || 'Route'"
+            :short-id="formatShortRecordId(selectedRecord.id)"
             :error-message="ctrl.actionError.value"
             @save="ctrl.saveDraft()"
             @publish="ctrl.publishCurrent()"
             @discard="ctrl.discardChanges()"
+            @revert="ctrl.revertLocalEdits()"
             @preview="diffOpen = true"
-            @reload="loadAll"
+            @reload="ctrl.reloadOnConflict()"
           />
 
+          <fieldset :disabled="ctrl.isBusy.value" class="adm-form-fieldset">
           <div class="adm-section-banner">
             <div>
               <h2 class="adm-card__title font-mono">Route: {{ selectedRecord.routeKey }}</h2>
@@ -134,6 +156,7 @@
               {{ String(d.meta_description || 'No meta description set.') }}
             </p>
           </div>
+          </fieldset>
         </section>
       </div>
     </div>
@@ -161,25 +184,33 @@ import AdmTextarea from '@/admin/components/ui/AdmTextarea.vue';
 import AdmReleaseGateBanner from '@/admin/components/editors/AdmReleaseGateBanner.vue';
 import AdmPublishToolbar from '@/admin/components/editors/AdmPublishToolbar.vue';
 import AdmDiffPreviewDialog from '@/admin/components/editors/AdmDiffPreviewDialog.vue';
-import { useConfirmDialog } from '@/admin/composables/useConfirmDialog';
+import { useAdminRecordSelection } from '@/admin/composables/useAdminRecordSelection';
 import { useCmsRecordController } from '@/admin/composables/useCmsRecordController';
 import {
   classifyCmsError,
   fetchCmsRecords,
+  formatShortRecordId,
   type CmsRecord,
 } from '@/admin/services/adminContentService';
-
-const { confirm } = useConfirmDialog();
 
 const isLoading = ref(true);
 const loadError = ref<string | null>(null);
 const records = ref<CmsRecord<Record<string, unknown>>[]>([]);
-const selectedId = ref<string | null>(null);
 const diffOpen = ref(false);
 
-const selectedRecord = computed(
-  () => records.value.find((r) => r.id === selectedId.value) ?? null
-);
+const {
+  selectedId,
+  selectedRecord,
+  requestedMissingId,
+  syncSelectionWithRecords,
+  selectRecord,
+  clearMissingSelection,
+} = useAdminRecordSelection({
+  records,
+  isDirty: () => ctrl.isDirty.value,
+  isBusy: () => ctrl.isBusy.value,
+  itemNoun: 'route',
+});
 
 const ctrl = useCmsRecordController({
   table: 'seo_metadata',
@@ -217,30 +248,14 @@ function err(path: string): string | undefined {
   return ctrl.validation.value.fieldErrors[path];
 }
 
-async function selectRecord(nextId: string) {
-  if (nextId === selectedId.value) return;
-  if (ctrl.isDirty.value) {
-    const leave = await confirm({
-      title: 'Discard unsaved edits?',
-      description: 'Switching routes will discard local unsaved metadata edits.',
-      confirmLabel: 'Switch route',
-      cancelLabel: 'Stay',
-      danger: true,
-    });
-    if (!leave) return;
-  }
-  selectedId.value = nextId;
-}
-
 async function loadAll() {
   isLoading.value = true;
   loadError.value = null;
   try {
     const fetched = await fetchCmsRecords('seo_metadata');
     records.value = fetched;
-    if (!selectedId.value || !fetched.some((r) => r.id === selectedId.value)) {
-      selectedId.value = fetched[0]?.id ?? null;
-    } else if (selectedRecord.value) {
+    await syncSelectionWithRecords(fetched);
+    if (selectedRecord.value) {
       ctrl.syncFromRecord(selectedRecord.value);
     }
   } catch (error) {

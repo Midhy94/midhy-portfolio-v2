@@ -11,7 +11,7 @@
         </div>
 
         <div class="adm-editor-header-actions">
-          <AdmButton type="button" variant="secondary" size="sm" :loading="isLoading" @click="loadAll">
+          <AdmButton type="button" variant="secondary" size="sm" :loading="isLoading" :disabled="siteCtrl.isBusy.value || socialCtrl.isBusy.value || isReordering || isCreatingSocial" @click="loadAll">
             <RefreshCw :size="14" aria-hidden="true" />
             <span>Refresh</span>
           </AdmButton>
@@ -25,6 +25,7 @@
           type="button"
           role="tab"
           :aria-selected="activeTab === 'general'"
+          :disabled="siteCtrl.isBusy.value || socialCtrl.isBusy.value || isReordering || isCreatingSocial"
           class="adm-tab"
           :class="{ 'is-active': activeTab === 'general' }"
           @click="switchTab('general')"
@@ -35,6 +36,7 @@
           type="button"
           role="tab"
           :aria-selected="activeTab === 'palettes'"
+          :disabled="siteCtrl.isBusy.value || socialCtrl.isBusy.value || isReordering || isCreatingSocial"
           class="adm-tab"
           :class="{ 'is-active': activeTab === 'palettes' }"
           @click="switchTab('palettes')"
@@ -45,6 +47,7 @@
           type="button"
           role="tab"
           :aria-selected="activeTab === 'socials'"
+          :disabled="siteCtrl.isBusy.value || socialCtrl.isBusy.value || isReordering || isCreatingSocial"
           class="adm-tab"
           :class="{ 'is-active': activeTab === 'socials' }"
           @click="switchTab('socials')"
@@ -63,7 +66,7 @@
       </div>
 
       <!-- TAB 1: SITE SETTINGS GENERAL -->
-      <section v-else-if="activeTab === 'general' && siteRecord" class="adm-card" aria-label="General site settings">
+      <section v-else-if="activeTab === 'general' && siteRecord" :key="siteRecord.id" class="adm-card" aria-label="General site settings">
         <AdmPublishToolbar
           :record="siteRecord"
           :is-dirty="siteCtrl.isDirty.value"
@@ -75,13 +78,24 @@
           :publishing="siteCtrl.isPublishing.value"
           :busy="siteCtrl.isBusy.value"
           :has-conflict="siteCtrl.hasConflict.value"
+          :has-uncertain-outcome="siteCtrl.hasUncertainOutcome.value"
+          :can-save="siteCtrl.canSaveDraft.value"
+          :can-publish="siteCtrl.canPublish.value"
+          :can-discard="siteCtrl.canDiscardDraft.value"
+          :can-revert-local="siteCtrl.canRevertLocal.value"
+          :active-action="siteCtrl.activeOperation.value?.action ?? null"
+          :record-title="String(sd.brandName || 'Site Settings')"
+          :short-id="formatShortRecordId(siteRecord.id)"
           :error-message="siteCtrl.actionError.value"
           @save="siteCtrl.saveDraft()"
           @publish="siteCtrl.publishCurrent()"
           @discard="siteCtrl.discardChanges()"
+          @revert="siteCtrl.revertLocalEdits()"
           @preview="siteDiffOpen = true"
-          @reload="loadAll"
+          @reload="siteCtrl.reloadOnConflict()"
         />
+
+        <fieldset :disabled="siteCtrl.isBusy.value" class="adm-form-fieldset">
 
         <div class="adm-field-grid">
           <AdmInput v-model="sd.brandName" label="Brand Name" :error="siteErr('brandName')" required />
@@ -115,10 +129,11 @@
             </div>
           </div>
         </div>
+        </fieldset>
       </section>
 
       <!-- TAB 2: HERO STAGE PALETTES -->
-      <section v-else-if="activeTab === 'palettes' && siteRecord" class="adm-card" aria-label="Hero stage palettes">
+      <section v-else-if="activeTab === 'palettes' && siteRecord" :key="`${siteRecord.id}-palettes`" class="adm-card" aria-label="Hero stage palettes">
         <AdmPublishToolbar
           :record="siteRecord"
           :is-dirty="siteCtrl.isDirty.value"
@@ -130,13 +145,24 @@
           :publishing="siteCtrl.isPublishing.value"
           :busy="siteCtrl.isBusy.value"
           :has-conflict="siteCtrl.hasConflict.value"
+          :has-uncertain-outcome="siteCtrl.hasUncertainOutcome.value"
+          :can-save="siteCtrl.canSaveDraft.value"
+          :can-publish="siteCtrl.canPublish.value"
+          :can-discard="siteCtrl.canDiscardDraft.value"
+          :can-revert-local="siteCtrl.canRevertLocal.value"
+          :active-action="siteCtrl.activeOperation.value?.action ?? null"
+          :record-title="String(sd.brandName || 'Site Settings')"
+          :short-id="formatShortRecordId(siteRecord.id)"
           :error-message="siteCtrl.actionError.value"
           @save="siteCtrl.saveDraft()"
           @publish="siteCtrl.publishCurrent()"
           @discard="siteCtrl.discardChanges()"
+          @revert="siteCtrl.revertLocalEdits()"
           @preview="siteDiffOpen = true"
-          @reload="loadAll"
+          @reload="siteCtrl.reloadOnConflict()"
         />
+
+        <fieldset :disabled="siteCtrl.isBusy.value" class="adm-form-fieldset">
 
         <div v-if="sd.heroStagePalettes" class="adm-palette-grid">
           <div v-for="key in PALETTE_ROUTES" :key="key" class="adm-repeat-card">
@@ -181,6 +207,7 @@
             </div>
           </div>
         </div>
+        </fieldset>
       </section>
 
       <!-- TAB 3: SOCIAL LINKS -->
@@ -191,7 +218,7 @@
             type="button"
             variant="primary"
             size="sm"
-            :disabled="!socialCtrl.gateState.value.enabled || isCreatingSocial"
+            :disabled="!socialCtrl.gateState.value.enabled || isCreatingSocial || socialCtrl.isBusy.value || isReordering"
             @click="createSocial"
           >
             <Plus :size="14" aria-hidden="true" />
@@ -213,6 +240,7 @@
                   type="button"
                   class="adm-record-item"
                   :class="{ 'is-active': selectedSocialId === rec.id }"
+                  :disabled="socialCtrl.isBusy.value || isReordering || isCreatingSocial"
                   @click="selectSocial(rec.id)"
                 >
                   <div class="adm-record-item__body">
@@ -235,7 +263,7 @@
                   <button
                     type="button"
                     class="adm-order-btn"
-                    :disabled="!socialCtrl.gateState.value.enabled || idx === 0 || isReordering"
+                    :disabled="!socialCtrl.gateState.value.enabled || idx === 0 || isReordering || socialCtrl.isBusy.value"
                     :aria-label="`Move ${String(rec.draftData.label || 'link')} up`"
                     @click="moveSocial(idx, -1)"
                   >
@@ -244,7 +272,7 @@
                   <button
                     type="button"
                     class="adm-order-btn"
-                    :disabled="!socialCtrl.gateState.value.enabled || idx === socialRecords.length - 1 || isReordering"
+                    :disabled="!socialCtrl.gateState.value.enabled || idx === socialRecords.length - 1 || isReordering || socialCtrl.isBusy.value"
                     :aria-label="`Move ${String(rec.draftData.label || 'link')} down`"
                     @click="moveSocial(idx, 1)"
                   >
@@ -255,7 +283,18 @@
             </ul>
           </aside>
 
-          <section v-if="selectedSocial" class="adm-card" aria-label="Edit social link">
+          <div v-if="requestedMissingSocialId" class="adm-missing-record" role="alert">
+            <h2>Requested social link unavailable</h2>
+            <p>
+              No social link matches requested ID <code class="font-mono">{{ requestedMissingSocialId }}</code>.
+              Select a link from the rail or load the first available link.
+            </p>
+            <AdmButton type="button" variant="secondary" size="sm" @click="clearMissingSocial">
+              Select first available link
+            </AdmButton>
+          </div>
+
+          <section v-else-if="selectedSocial" :key="selectedSocial.id" class="adm-card" aria-label="Edit social link">
             <AdmPublishToolbar
               :record="selectedSocial"
               :is-dirty="socialCtrl.isDirty.value"
@@ -267,14 +306,24 @@
               :publishing="socialCtrl.isPublishing.value"
               :busy="socialCtrl.isBusy.value"
               :has-conflict="socialCtrl.hasConflict.value"
+              :has-uncertain-outcome="socialCtrl.hasUncertainOutcome.value"
+              :can-save="socialCtrl.canSaveDraft.value"
+              :can-publish="socialCtrl.canPublish.value"
+              :can-discard="socialCtrl.canDiscardDraft.value"
+              :can-revert-local="socialCtrl.canRevertLocal.value"
+              :active-action="socialCtrl.activeOperation.value?.action ?? null"
+              :record-title="String(sld.label || 'Social Link')"
+              :short-id="formatShortRecordId(selectedSocial.id)"
               :error-message="socialCtrl.actionError.value"
               @save="socialCtrl.saveDraft()"
               @publish="socialCtrl.publishCurrent()"
               @discard="socialCtrl.discardChanges()"
+              @revert="socialCtrl.revertLocalEdits()"
               @preview="socialDiffOpen = true"
-              @reload="loadAll"
+              @reload="socialCtrl.reloadOnConflict()"
             />
 
+            <fieldset :disabled="socialCtrl.isBusy.value" class="adm-form-fieldset">
             <div class="adm-field-grid">
               <AdmInput v-model="sld.label" label="Label" :error="socialErr('label')" required />
               <AdmSelect v-model="sld.placement" label="Placement" :options="placementOptions" />
@@ -292,6 +341,7 @@
                 <AdmSwitch id="social-vis" v-model="socialCtrl.localVisible.value" label="Visible on site" />
               </div>
             </div>
+            </fieldset>
 
             <div class="adm-lifecycle-footer">
               <span class="adm-card__sub font-mono">sort_order: {{ socialCtrl.localSortOrder.value }}</span>
@@ -355,6 +405,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter, type LocationQuery } from 'vue-router';
 import { ChevronDown, ChevronUp, Plus, RefreshCw, Trash2 } from 'lucide-vue-next';
 import AdminLayout from '@/admin/layouts/AdminLayout.vue';
 import AdmBadge from '@/admin/components/ui/AdmBadge.vue';
@@ -368,17 +419,20 @@ import AdmPublishToolbar from '@/admin/components/editors/AdmPublishToolbar.vue'
 import AdmDiffPreviewDialog from '@/admin/components/editors/AdmDiffPreviewDialog.vue';
 import { useAdminToast } from '@/admin/composables/useAdminToast';
 import { useConfirmDialog } from '@/admin/composables/useConfirmDialog';
+import { useAdminRecordSelection } from '@/admin/composables/useAdminRecordSelection';
 import { useCmsRecordController } from '@/admin/composables/useCmsRecordController';
 import {
   classifyCmsError,
   createCmsDraft,
   fetchCmsRecords,
+  formatShortRecordId,
   reorderCmsRecords,
   type CmsRecord,
 } from '@/admin/services/adminContentService';
 
 const PALETTE_ROUTES = ['home', 'about', 'works', 'archive', 'caseStudy', 'minimal'] as const;
 type PaletteRouteKey = (typeof PALETTE_ROUTES)[number];
+type SettingsTab = 'general' | 'palettes' | 'socials';
 
 const placementOptions = [
   { value: 'both', label: 'Header & Footer' },
@@ -386,25 +440,48 @@ const placementOptions = [
   { value: 'footer', label: 'Footer Only' },
 ];
 
+const route = useRoute();
+const router = useRouter();
 const { pushToast } = useAdminToast();
 const { confirm } = useConfirmDialog();
 
-const activeTab = ref<'general' | 'palettes' | 'socials'>('general');
+function resolveSettingsTabFromQuery(): SettingsTab {
+  const raw = route.query.tab;
+  const candidate = Array.isArray(raw) ? raw[0] : raw;
+  if (candidate === 'general' || candidate === 'palettes' || candidate === 'socials') {
+    return candidate;
+  }
+  return 'general';
+}
+
+const activeTab = ref<SettingsTab>(resolveSettingsTabFromQuery());
 const isLoading = ref(true);
 const loadError = ref<string | null>(null);
 
 const siteRecords = ref<CmsRecord<Record<string, unknown>>[]>([]);
 const socialRecords = ref<CmsRecord<Record<string, unknown>>[]>([]);
-const selectedSocialId = ref<string | null>(null);
 const isCreatingSocial = ref(false);
 const isReordering = ref(false);
 const siteDiffOpen = ref(false);
 const socialDiffOpen = ref(false);
 
 const siteRecord = computed(() => siteRecords.value[0] ?? null);
-const selectedSocial = computed(
-  () => socialRecords.value.find((r) => r.id === selectedSocialId.value) ?? null
-);
+
+const {
+  selectedId: selectedSocialId,
+  selectedRecord: selectedSocial,
+  requestedMissingId: requestedMissingSocialId,
+  syncSelectionWithRecords: syncSocialSelection,
+  selectRecord: selectSocial,
+  clearMissingSelection: clearMissingSocial,
+  selectCreatedRecord: selectCreatedSocial,
+  handleRecordDeleted: handleSocialDeleted,
+} = useAdminRecordSelection({
+  records: socialRecords,
+  isDirty: () => socialCtrl.isDirty.value,
+  isBusy: () => siteCtrl.isBusy.value || socialCtrl.isBusy.value || isReordering.value || isCreatingSocial.value,
+  itemNoun: 'social link',
+});
 
 const siteCtrl = useCmsRecordController({
   table: 'site_settings',
@@ -425,7 +502,7 @@ const socialCtrl = useCmsRecordController({
   },
   onRecordDeleted: (id) => {
     socialRecords.value = socialRecords.value.filter((r) => r.id !== id);
-    selectedSocialId.value = socialRecords.value[0]?.id ?? null;
+    void handleSocialDeleted(id);
   },
   onReloadRequested: async () => {
     await loadAll();
@@ -506,38 +583,34 @@ function removePaletteColor(route: PaletteRouteKey, idx: number) {
   palettes[route] = cur;
 }
 
-async function switchTab(next: 'general' | 'palettes' | 'socials') {
+async function switchTab(next: SettingsTab) {
   if (next === activeTab.value) return;
+  if (siteCtrl.isBusy.value || socialCtrl.isBusy.value || isReordering.value || isCreatingSocial.value) {
+    pushToast({ title: 'Operation in progress', description: 'Wait for the current action before switching tabs.', tone: 'warning' });
+    return;
+  }
   if (activeTab.value === 'socials' && socialCtrl.isDirty.value) {
     const leave = await confirm({
-      title: 'Discard unsaved link edits?',
-      description: 'Switching tabs discards local unsaved edits on the selected social link.',
-      confirmLabel: 'Switch tab',
-      cancelLabel: 'Stay',
-      danger: true,
+      title: 'Revert unsaved link edits and switch tab?',
+      description: 'Switching tabs will revert local unsaved edits on the selected social link.',
+      confirmLabel: 'Revert unsaved edits',
+      cancelLabel: 'Keep editing',
+      tone: 'danger',
     });
     if (!leave) return;
   }
   activeTab.value = next;
-}
-
-async function selectSocial(nextId: string) {
-  if (nextId === selectedSocialId.value) return;
-  if (socialCtrl.isDirty.value) {
-    const leave = await confirm({
-      title: 'Discard unsaved link edits?',
-      description: 'Switching social links discards local unsaved changes.',
-      confirmLabel: 'Switch link',
-      cancelLabel: 'Stay',
-      danger: true,
-    });
-    if (!leave) return;
-  }
-  selectedSocialId.value = nextId;
+  await router.replace({
+    query: {
+      ...route.query,
+      tab: next,
+      record: next === 'socials' ? (selectedSocialId.value ?? undefined) : undefined,
+    } as unknown as LocationQuery,
+  });
 }
 
 async function createSocial() {
-  if (!socialCtrl.gateState.value.enabled) return;
+  if (!socialCtrl.gateState.value.enabled || socialCtrl.isBusy.value) return;
   isCreatingSocial.value = true;
   try {
     const created = await createCmsDraft('social_links', {
@@ -550,7 +623,7 @@ async function createSocial() {
       },
     });
     socialRecords.value = [...socialRecords.value, created];
-    selectedSocialId.value = created.id;
+    await selectCreatedSocial(created.id);
     pushToast({ title: 'Draft social link added', tone: 'success' });
   } catch (error) {
     pushToast({ title: 'Creation failed', description: classifyCmsError(error).message, tone: 'danger' });
@@ -560,7 +633,7 @@ async function createSocial() {
 }
 
 async function moveSocial(index: number, delta: -1 | 1) {
-  if (!socialCtrl.gateState.value.enabled) return;
+  if (!socialCtrl.gateState.value.enabled || socialCtrl.isBusy.value) return;
   const target = index + delta;
   if (target < 0 || target >= socialRecords.value.length) return;
 
@@ -593,10 +666,12 @@ async function loadAll() {
     ]);
     siteRecords.value = sites;
     socialRecords.value = socials;
-    if (!selectedSocialId.value || !socials.some((s) => s.id === selectedSocialId.value)) {
+    siteCtrl.syncFromRecord(sites[0] ?? null);
+    if (activeTab.value === 'socials') {
+      await syncSocialSelection(socials);
+    } else if (!selectedSocialId.value || !socials.some((s) => s.id === selectedSocialId.value)) {
       selectedSocialId.value = socials[0]?.id ?? null;
     }
-    siteCtrl.syncFromRecord(sites[0] ?? null);
     if (selectedSocial.value) {
       socialCtrl.syncFromRecord(selectedSocial.value);
     }
@@ -606,6 +681,18 @@ async function loadAll() {
     isLoading.value = false;
   }
 }
+
+watch(
+  () => resolveSettingsTabFromQuery(),
+  async (nextTab) => {
+    if (nextTab === activeTab.value) return;
+    if (siteCtrl.isBusy.value || socialCtrl.isBusy.value) return;
+    activeTab.value = nextTab;
+    if (nextTab === 'socials' && socialRecords.value.length > 0) {
+      await syncSocialSelection(socialRecords.value);
+    }
+  }
+);
 
 onMounted(() => {
   void loadAll();

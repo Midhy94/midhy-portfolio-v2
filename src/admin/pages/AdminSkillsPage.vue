@@ -11,7 +11,7 @@
         </div>
 
         <div class="adm-editor-header-actions">
-          <AdmButton type="button" variant="secondary" size="sm" :loading="isLoading" @click="loadActiveTab">
+          <AdmButton type="button" variant="secondary" size="sm" :loading="isLoading" :disabled="ctrl.isBusy.value || isReordering || isCreating" @click="loadActiveTab">
             <RefreshCw :size="14" aria-hidden="true" />
             <span>Refresh</span>
           </AdmButton>
@@ -19,7 +19,7 @@
             type="button"
             variant="primary"
             size="sm"
-            :disabled="!ctrl.gateState.value.enabled || isCreating"
+            :disabled="!ctrl.gateState.value.enabled || isCreating || ctrl.isBusy.value || isReordering"
             @click="createItem"
           >
             <Plus :size="14" aria-hidden="true" />
@@ -37,6 +37,7 @@
           type="button"
           role="tab"
           :aria-selected="activeTable === tab.table"
+          :disabled="ctrl.isBusy.value || isReordering || isCreating"
           class="adm-tab"
           :class="{ 'is-active': activeTable === tab.table }"
           @click="switchTab(tab.table)"
@@ -70,6 +71,7 @@
                 type="button"
                 class="adm-record-item"
                 :class="{ 'is-active': selectedId === rec.id }"
+                :disabled="ctrl.isBusy.value || isReordering || isCreating"
                 @click="selectRecord(rec.id)"
               >
                 <div class="adm-record-item__body">
@@ -92,7 +94,7 @@
                 <button
                   type="button"
                   class="adm-order-btn"
-                  :disabled="!ctrl.gateState.value.enabled || idx === 0 || isReordering"
+                  :disabled="!ctrl.gateState.value.enabled || idx === 0 || isReordering || ctrl.isBusy.value"
                   :aria-label="`Move ${recordLabel(rec)} up`"
                   @click="moveItem(idx, -1)"
                 >
@@ -101,7 +103,7 @@
                 <button
                   type="button"
                   class="adm-order-btn"
-                  :disabled="!ctrl.gateState.value.enabled || idx === records.length - 1 || isReordering"
+                  :disabled="!ctrl.gateState.value.enabled || idx === records.length - 1 || isReordering || ctrl.isBusy.value"
                   :aria-label="`Move ${recordLabel(rec)} down`"
                   @click="moveItem(idx, 1)"
                 >
@@ -112,7 +114,18 @@
           </ul>
         </aside>
 
-        <section v-if="selectedRecord" class="adm-card" :aria-label="`Edit ${activeTabMeta.singular}`">
+        <div v-if="requestedMissingId" class="adm-missing-record" role="alert">
+          <h2>Requested {{ activeTabMeta.singular.toLowerCase() }} unavailable</h2>
+          <p>
+            No {{ activeTabMeta.singular.toLowerCase() }} matches requested ID
+            <code class="font-mono">{{ requestedMissingId }}</code>. Select an item from the list or load the first item.
+          </p>
+          <AdmButton type="button" variant="secondary" size="sm" @click="clearMissingSelection">
+            Select first available item
+          </AdmButton>
+        </div>
+
+        <section v-else-if="selectedRecord" :key="`${activeTable}-${selectedRecord.id}`" class="adm-card" :aria-label="`Edit ${activeTabMeta.singular}`">
           <AdmPublishToolbar
             :record="selectedRecord"
             :is-dirty="ctrl.isDirty.value"
@@ -124,13 +137,24 @@
             :publishing="ctrl.isPublishing.value"
             :busy="ctrl.isBusy.value"
             :has-conflict="ctrl.hasConflict.value"
+            :has-uncertain-outcome="ctrl.hasUncertainOutcome.value"
+            :can-save="ctrl.canSaveDraft.value"
+            :can-publish="ctrl.canPublish.value"
+            :can-discard="ctrl.canDiscardDraft.value"
+            :can-revert-local="ctrl.canRevertLocal.value"
+            :active-action="ctrl.activeOperation.value?.action ?? null"
+            :record-title="recordLabel(selectedRecord)"
+            :short-id="formatShortRecordId(selectedRecord.id)"
             :error-message="ctrl.actionError.value"
             @save="ctrl.saveDraft()"
             @publish="ctrl.publishCurrent()"
             @discard="ctrl.discardChanges()"
+            @revert="ctrl.revertLocalEdits()"
             @preview="diffOpen = true"
-            @reload="loadActiveTab"
+            @reload="ctrl.reloadOnConflict()"
           />
+
+          <fieldset :disabled="ctrl.isBusy.value" class="adm-form-fieldset">
 
           <template v-if="activeTable === 'capability_groups'">
             <div class="adm-field-grid">
@@ -160,7 +184,7 @@
                   <span>Add Tool</span>
                 </AdmButton>
               </div>
-              <div v-for="(_item, idx) in toolItems" :key="idx" class="adm-inline-row">
+              <div v-for="(_item, idx) in toolItems" :key="`${selectedRecord.id}-tool-${idx}`" class="adm-inline-row">
                 <AdmInput
                   :model-value="toolItems[idx]"
                   :label="`Tool ${idx + 1}`"
@@ -172,7 +196,7 @@
                   variant="ghost"
                   size="sm"
                   aria-label="Remove tool"
-                  :disabled="toolItems.length <= 1"
+                  :disabled="toolItems.length <= 1 || ctrl.isBusy.value"
                   @click="removeToolItem(idx)"
                 >
                   <Trash2 :size="14" aria-hidden="true" />
@@ -190,6 +214,7 @@
               </div>
             </div>
           </template>
+          </fieldset>
 
           <div class="adm-lifecycle-footer">
             <span class="adm-card__sub font-mono">sort_order: {{ ctrl.localSortOrder.value }}</span>
@@ -243,6 +268,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter, type LocationQuery } from 'vue-router';
 import { ChevronDown, ChevronUp, Plus, RefreshCw, Trash2 } from 'lucide-vue-next';
 import AdminLayout from '@/admin/layouts/AdminLayout.vue';
 import AdmBadge from '@/admin/components/ui/AdmBadge.vue';
@@ -255,11 +281,13 @@ import AdmPublishToolbar from '@/admin/components/editors/AdmPublishToolbar.vue'
 import AdmDiffPreviewDialog from '@/admin/components/editors/AdmDiffPreviewDialog.vue';
 import { useAdminToast } from '@/admin/composables/useAdminToast';
 import { useConfirmDialog } from '@/admin/composables/useConfirmDialog';
+import { useAdminRecordSelection } from '@/admin/composables/useAdminRecordSelection';
 import { useCmsRecordController } from '@/admin/composables/useCmsRecordController';
 import {
   classifyCmsError,
   createCmsDraft,
   fetchCmsRecords,
+  formatShortRecordId,
   reorderCmsRecords,
   type CmsRecord,
 } from '@/admin/services/adminContentService';
@@ -272,47 +300,68 @@ const tabs: ReadonlyArray<{ table: SkillsTable; label: string; singular: string 
   { table: 'impact_metrics', label: 'Impact Metrics', singular: 'Metric' },
 ];
 
+const route = useRoute();
+const router = useRouter();
 const { pushToast } = useAdminToast();
 const { confirm } = useConfirmDialog();
 
-const activeTable = ref<SkillsTable>('capability_groups');
+function resolveTabFromQuery(): SkillsTable {
+  const raw = route.query.tab;
+  const candidate = Array.isArray(raw) ? raw[0] : raw;
+  if (candidate === 'tool_categories' || candidate === 'impact_metrics' || candidate === 'capability_groups') {
+    return candidate;
+  }
+  return 'capability_groups';
+}
+
+const activeTable = ref<SkillsTable>(resolveTabFromQuery());
 const isLoading = ref(true);
 const isCreating = ref(false);
 const isReordering = ref(false);
 const loadError = ref<string | null>(null);
 const records = ref<CmsRecord<Record<string, unknown>>[]>([]);
-const selectedId = ref<string | null>(null);
 const diffOpen = ref(false);
 
 const activeTabMeta = computed(
   () => tabs.find((t) => t.table === activeTable.value) ?? tabs[0]
 );
 
-const selectedRecord = computed(
-  () => records.value.find((r) => r.id === selectedId.value) ?? null
-);
+const {
+  selectedId,
+  selectedRecord,
+  requestedMissingId,
+  syncSelectionWithRecords,
+  selectRecord,
+  clearMissingSelection,
+  selectCreatedRecord,
+  handleRecordDeleted,
+  replaceQueryRecord,
+} = useAdminRecordSelection({
+  records,
+  isDirty: () => ctrl.value.isDirty.value,
+  isBusy: () => ctrl.value.isBusy.value || isReordering.value || isCreating.value,
+  itemNoun: 'item',
+});
 
-// We instantiate three lightweight controllers (one per table) or compute reactive wrapper?
-// Calling useCmsRecordController once per setup lifecycle keeps Vue composables clean; let's bind a computed ref or three controllers!
 const capCtrl = useCmsRecordController({
   table: 'capability_groups',
   selectedRecord: computed(() => (activeTable.value === 'capability_groups' ? selectedRecord.value : null)),
   onRecordUpdated: (u) => { records.value = records.value.map((r) => (r.id === u.id ? u : r)); },
-  onRecordDeleted: (id) => { records.value = records.value.filter((r) => r.id !== id); selectedId.value = records.value[0]?.id ?? null; },
+  onRecordDeleted: (id) => { records.value = records.value.filter((r) => r.id !== id); void handleRecordDeleted(id); },
   onReloadRequested: async () => { await loadActiveTab(); },
 });
 const toolCtrl = useCmsRecordController({
   table: 'tool_categories',
   selectedRecord: computed(() => (activeTable.value === 'tool_categories' ? selectedRecord.value : null)),
   onRecordUpdated: (u) => { records.value = records.value.map((r) => (r.id === u.id ? u : r)); },
-  onRecordDeleted: (id) => { records.value = records.value.filter((r) => r.id !== id); selectedId.value = records.value[0]?.id ?? null; },
+  onRecordDeleted: (id) => { records.value = records.value.filter((r) => r.id !== id); void handleRecordDeleted(id); },
   onReloadRequested: async () => { await loadActiveTab(); },
 });
 const metricCtrl = useCmsRecordController({
   table: 'impact_metrics',
   selectedRecord: computed(() => (activeTable.value === 'impact_metrics' ? selectedRecord.value : null)),
   onRecordUpdated: (u) => { records.value = records.value.map((r) => (r.id === u.id ? u : r)); },
-  onRecordDeleted: (id) => { records.value = records.value.filter((r) => r.id !== id); selectedId.value = records.value[0]?.id ?? null; },
+  onRecordDeleted: (id) => { records.value = records.value.filter((r) => r.id !== id); void handleRecordDeleted(id); },
   onReloadRequested: async () => { await loadActiveTab(); },
 });
 
@@ -371,38 +420,28 @@ function removeToolItem(idx: number) {
 
 async function switchTab(nextTable: SkillsTable) {
   if (nextTable === activeTable.value) return;
+  if (ctrl.value.isBusy.value || isReordering.value || isCreating.value) {
+    pushToast({ title: 'Operation in progress', description: 'Wait for the current action before switching tabs.', tone: 'warning' });
+    return;
+  }
   if (ctrl.value.isDirty.value) {
     const leave = await confirm({
-      title: 'Discard unsaved edits?',
-      description: 'Switching module tabs will discard local unsaved edits.',
-      confirmLabel: 'Switch tab',
-      cancelLabel: 'Stay',
-      danger: true,
+      title: 'Revert unsaved edits and switch tab?',
+      description: 'Switching module tabs will revert unsaved local edits.',
+      confirmLabel: 'Revert unsaved edits',
+      cancelLabel: 'Keep editing',
+      tone: 'danger',
     });
     if (!leave) return;
   }
   selectedId.value = null;
   activeTable.value = nextTable;
+  await router.replace({ query: { ...route.query, tab: nextTable, record: undefined } as unknown as LocationQuery });
   await loadActiveTab();
 }
 
-async function selectRecord(nextId: string) {
-  if (nextId === selectedId.value) return;
-  if (ctrl.value.isDirty.value) {
-    const leave = await confirm({
-      title: 'Discard unsaved edits?',
-      description: 'Switching items discards local unsaved edits.',
-      confirmLabel: 'Switch item',
-      cancelLabel: 'Stay',
-      danger: true,
-    });
-    if (!leave) return;
-  }
-  selectedId.value = nextId;
-}
-
 async function createItem() {
-  if (!ctrl.value.gateState.value.enabled) return;
+  if (!ctrl.value.gateState.value.enabled || ctrl.value.isBusy.value) return;
   isCreating.value = true;
   try {
     const draftData =
@@ -418,7 +457,7 @@ async function createItem() {
       draftData,
     });
     records.value = [...records.value, created];
-    selectedId.value = created.id;
+    await selectCreatedRecord(created.id);
     pushToast({ title: `${activeTabMeta.value.singular} draft created`, tone: 'success' });
   } catch (error) {
     pushToast({ title: 'Could not create item', description: classifyCmsError(error).message, tone: 'danger' });
@@ -428,7 +467,7 @@ async function createItem() {
 }
 
 async function moveItem(index: number, delta: -1 | 1) {
-  if (!ctrl.value.gateState.value.enabled) return;
+  if (!ctrl.value.gateState.value.enabled || ctrl.value.isBusy.value) return;
   const target = index + delta;
   if (target < 0 || target >= records.value.length) return;
 
@@ -457,9 +496,8 @@ async function loadActiveTab() {
   try {
     const fetched = await fetchCmsRecords(activeTable.value);
     records.value = fetched;
-    if (!selectedId.value || !fetched.some((r) => r.id === selectedId.value)) {
-      selectedId.value = fetched[0]?.id ?? null;
-    } else if (selectedRecord.value) {
+    await syncSelectionWithRecords(fetched);
+    if (selectedRecord.value) {
       ctrl.value.syncFromRecord(selectedRecord.value);
     }
   } catch (error) {
@@ -468,6 +506,20 @@ async function loadActiveTab() {
     isLoading.value = false;
   }
 }
+
+watch(
+  () => resolveTabFromQuery(),
+  async (nextTab) => {
+    if (nextTab === activeTable.value) return;
+    if (ctrl.value.isBusy.value) {
+      await replaceQueryRecord(selectedId.value);
+      return;
+    }
+    selectedId.value = null;
+    activeTable.value = nextTab;
+    await loadActiveTab();
+  }
+);
 
 onMounted(() => {
   void loadActiveTab();

@@ -169,18 +169,60 @@
       :open="Boolean(pendingConfirm)"
       :title="pendingConfirm?.title || ''"
       :description="pendingConfirm?.description"
+      :max-width="pendingConfirm?.diffs?.length ? '560px' : '460px'"
       @update:open="(next) => { if (!next) resolveConfirm(false); }"
+      @open-auto-focus="handleConfirmAutoFocus"
     >
+      <div
+        v-if="pendingConfirm?.metaRows?.length || pendingConfirm?.diffs?.length || pendingConfirm?.warningNote"
+        class="adm-confirm-body"
+      >
+        <dl v-if="pendingConfirm?.metaRows?.length" class="adm-confirm-meta">
+          <div v-for="row in pendingConfirm.metaRows" :key="row.label" class="adm-confirm-meta__row">
+            <dt>{{ row.label }}</dt>
+            <dd :class="{ 'font-mono': row.mono }" :title="row.title || row.value">{{ row.value }}</dd>
+          </div>
+        </dl>
+
+        <div v-if="pendingConfirm?.diffs?.length" class="adm-confirm-diffs" aria-label="Changes summary">
+          <p class="adm-confirm-diffs__title font-mono">
+            FIELD DIFFERENCES ({{ pendingConfirm.diffs.length }})
+          </p>
+          <ul class="adm-confirm-diffs__list">
+            <li v-for="entry in pendingConfirm.diffs.slice(0, 6)" :key="entry.path" class="adm-confirm-diffs__item">
+              <span class="adm-confirm-diffs__path font-mono">{{ entry.path }}</span>
+              <span class="adm-confirm-diffs__vals">
+                <span class="adm-confirm-diffs__before">{{ entry.before }}</span>
+                <span aria-hidden="true">-></span>
+                <span class="adm-confirm-diffs__after">{{ entry.after }}</span>
+              </span>
+            </li>
+          </ul>
+          <p v-if="pendingConfirm.diffs.length > 6" class="adm-confirm-diffs__more">
+            +{{ pendingConfirm.diffs.length - 6 }} additional field changes (review in Diff &amp; Preview).
+          </p>
+        </div>
+
+        <p v-if="pendingConfirm?.warningNote" class="adm-confirm-warning">
+          {{ pendingConfirm.warningNote }}
+        </p>
+      </div>
+
       <template #footer>
-        <AdmButton variant="secondary" size="sm" @click="resolveConfirm(false)">
+        <button
+          ref="confirmCancelBtnRef"
+          type="button"
+          class="adm-confirm-cancel-btn"
+          @click="resolveConfirm(false)"
+        >
           {{ pendingConfirm?.cancelLabel || 'Cancel' }}
-        </AdmButton>
+        </button>
         <AdmButton
           :variant="pendingConfirm?.tone === 'danger' ? 'danger' : 'primary'"
           size="sm"
           @click="resolveConfirm(true)"
         >
-          {{ pendingConfirm?.confirmLabel || 'Confirm' }}
+          {{ pendingConfirm?.confirmLabel || 'Confirm action' }}
         </AdmButton>
       </template>
     </AdmDialog>
@@ -244,6 +286,14 @@ const readInitialCollapsed = () => {
 
 const isCollapsed = ref(readInitialCollapsed());
 const mobileNavOpen = ref(false);
+const confirmCancelBtnRef = ref<HTMLButtonElement | null>(null);
+
+const handleConfirmAutoFocus = (event: Event) => {
+  if (confirmCancelBtnRef.value) {
+    event.preventDefault();
+    confirmCancelBtnRef.value.focus();
+  }
+};
 
 const toggleSidebar = () => {
   isCollapsed.value = !isCollapsed.value;

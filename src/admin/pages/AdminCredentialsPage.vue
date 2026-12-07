@@ -14,7 +14,7 @@
           <RouterLink to="/admin/experience" class="adm-subroute-link">
             Career Timeline
           </RouterLink>
-          <AdmButton type="button" variant="secondary" size="sm" :loading="isLoading" @click="loadAll">
+          <AdmButton type="button" variant="secondary" size="sm" :loading="isLoading" :disabled="ctrl.isBusy.value || isReordering || isCreating" @click="loadAll">
             <RefreshCw :size="14" aria-hidden="true" />
             <span>Refresh</span>
           </AdmButton>
@@ -46,12 +46,13 @@
               v-model="newKind"
               label="New item kind"
               :options="kindCreateOptions"
+              :disabled="ctrl.isBusy.value || isCreating"
             />
             <AdmButton
               type="button"
               variant="primary"
               size="sm"
-              :disabled="!ctrl.gateState.value.enabled || isCreating"
+              :disabled="!ctrl.gateState.value.enabled || isCreating || ctrl.isBusy.value || isReordering"
               @click="createCredential"
             >
               <Plus :size="14" aria-hidden="true" />
@@ -86,6 +87,7 @@
                 type="button"
                 class="adm-record-item"
                 :class="{ 'is-active': selectedId === rec.id }"
+                :disabled="ctrl.isBusy.value || isReordering || isCreating"
                 @click="selectRecord(rec.id)"
               >
                 <div class="adm-record-item__body">
@@ -110,7 +112,7 @@
                 <button
                   type="button"
                   class="adm-order-btn"
-                  :disabled="!ctrl.gateState.value.enabled || indexInAll(rec.id) === 0 || isReordering"
+                  :disabled="!ctrl.gateState.value.enabled || indexInAll(rec.id) === 0 || isReordering || ctrl.isBusy.value"
                   :aria-label="`Move ${credentialSummary(rec)} up`"
                   @click="moveItem(indexInAll(rec.id), -1)"
                 >
@@ -119,7 +121,7 @@
                 <button
                   type="button"
                   class="adm-order-btn"
-                  :disabled="!ctrl.gateState.value.enabled || indexInAll(rec.id) === records.length - 1 || isReordering"
+                  :disabled="!ctrl.gateState.value.enabled || indexInAll(rec.id) === records.length - 1 || isReordering || ctrl.isBusy.value"
                   :aria-label="`Move ${credentialSummary(rec)} down`"
                   @click="moveItem(indexInAll(rec.id), 1)"
                 >
@@ -130,7 +132,18 @@
           </ul>
         </aside>
 
-        <section v-if="selectedRecord" class="adm-card" aria-label="Edit credential item">
+        <div v-if="requestedMissingId" class="adm-missing-record" role="alert">
+          <h2>Requested credential unavailable</h2>
+          <p>
+            No credential record matches requested ID <code class="font-mono">{{ requestedMissingId }}</code>.
+            Choose an item from the list or explicitly load the first available credential.
+          </p>
+          <AdmButton type="button" variant="secondary" size="sm" @click="clearMissingSelection">
+            Select first available credential
+          </AdmButton>
+        </div>
+
+        <section v-else-if="selectedRecord" :key="selectedRecord.id" class="adm-card" aria-label="Edit credential item">
           <AdmPublishToolbar
             :record="selectedRecord"
             :is-dirty="ctrl.isDirty.value"
@@ -142,13 +155,24 @@
             :publishing="ctrl.isPublishing.value"
             :busy="ctrl.isBusy.value"
             :has-conflict="ctrl.hasConflict.value"
+            :has-uncertain-outcome="ctrl.hasUncertainOutcome.value"
+            :can-save="ctrl.canSaveDraft.value"
+            :can-publish="ctrl.canPublish.value"
+            :can-discard="ctrl.canDiscardDraft.value"
+            :can-revert-local="ctrl.canRevertLocal.value"
+            :active-action="ctrl.activeOperation.value?.action ?? null"
+            :record-title="credentialSummary(selectedRecord)"
+            :short-id="formatShortRecordId(selectedRecord.id)"
             :error-message="ctrl.actionError.value"
             @save="ctrl.saveDraft()"
             @publish="ctrl.publishCurrent()"
             @discard="ctrl.discardChanges()"
+            @revert="ctrl.revertLocalEdits()"
             @preview="diffOpen = true"
-            @reload="loadAll"
+            @reload="ctrl.reloadOnConflict()"
           />
+
+          <fieldset :disabled="ctrl.isBusy.value" class="adm-form-fieldset">
 
           <div class="adm-section-banner">
             <div>
@@ -204,6 +228,7 @@
             <AdmInput v-model="d.name" label="Language Name" :error="err('name')" required />
             <AdmInput v-model="d.proficiency" label="Proficiency Level" :error="err('proficiency')" required />
           </div>
+          </fieldset>
 
           <div class="adm-lifecycle-footer">
             <span class="adm-card__sub font-mono">sort_order: {{ ctrl.localSortOrder.value }}</span>
@@ -269,26 +294,25 @@ import AdmReleaseGateBanner from '@/admin/components/editors/AdmReleaseGateBanne
 import AdmPublishToolbar from '@/admin/components/editors/AdmPublishToolbar.vue';
 import AdmDiffPreviewDialog from '@/admin/components/editors/AdmDiffPreviewDialog.vue';
 import { useAdminToast } from '@/admin/composables/useAdminToast';
-import { useConfirmDialog } from '@/admin/composables/useConfirmDialog';
+import { useAdminRecordSelection } from '@/admin/composables/useAdminRecordSelection';
 import { useCmsRecordController } from '@/admin/composables/useCmsRecordController';
 import {
   classifyCmsError,
   createCmsDraft,
   fetchCmsRecords,
+  formatShortRecordId,
   reorderCmsRecords,
   type CmsRecord,
   type CredentialKind,
 } from '@/admin/services/adminContentService';
 
 const { pushToast } = useAdminToast();
-const { confirm } = useConfirmDialog();
 
 const isLoading = ref(true);
 const isCreating = ref(false);
 const isReordering = ref(false);
 const loadError = ref<string | null>(null);
 const records = ref<CmsRecord<Record<string, unknown>>[]>([]);
-const selectedId = ref<string | null>(null);
 const kindFilter = ref<'all' | CredentialKind>('all');
 const newKind = ref<CredentialKind>('achievement');
 const searchQuery = ref('');
@@ -314,9 +338,21 @@ const certStatusOptions = [
   { value: 'In Progress', label: 'In Progress' },
 ];
 
-const selectedRecord = computed(
-  () => records.value.find((r) => r.id === selectedId.value) ?? null
-);
+const {
+  selectedId,
+  selectedRecord,
+  requestedMissingId,
+  syncSelectionWithRecords,
+  selectRecord,
+  clearMissingSelection,
+  selectCreatedRecord,
+  handleRecordDeleted,
+} = useAdminRecordSelection({
+  records,
+  isDirty: () => ctrl.isDirty.value,
+  isBusy: () => ctrl.isBusy.value || isReordering.value || isCreating.value,
+  itemNoun: 'credential',
+});
 
 const filteredRecords = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
@@ -335,7 +371,7 @@ const ctrl = useCmsRecordController({
   },
   onRecordDeleted: (deletedId) => {
     records.value = records.value.filter((r) => r.id !== deletedId);
-    selectedId.value = records.value[0]?.id ?? null;
+    void handleRecordDeleted(deletedId);
   },
   onReloadRequested: async () => {
     await loadAll();
@@ -366,55 +402,8 @@ function indexInAll(id: string): number {
   return records.value.findIndex((r) => r.id === id);
 }
 
-async function selectRecord(nextId: string) {
-  if (nextId === selectedId.value) return;
-  if (ctrl.isDirty.value) {
-    const leave = await confirm({
-      title: 'Discard unsaved edits?',
-      description: 'Switching items discards local unsaved edits on the current credential.',
-      confirmLabel: 'Switch item',
-      cancelLabel: 'Stay',
-      danger: true,
-    });
-    if (!leave) return;
-  }
-  selectedId.value = nextId;
-}
-
-function templateForKind(kind: CredentialKind): Record<string, unknown> {
-  const suffix = Date.now().toString(36);
-  switch (kind) {
-    case 'achievement':
-      return {
-        slugKey: `ach-${suffix}`,
-        metric: '100%',
-        title: 'New Achievement',
-        detail: 'Describe measurable impact or recognition earned.',
-      };
-    case 'education':
-      return {
-        slugKey: `edu-${suffix}`,
-        degree: 'Bachelor / Master Degree',
-        institution: 'University Name',
-        year: '2026',
-      };
-    case 'certification':
-      return {
-        slugKey: `cert-${suffix}`,
-        title: 'Professional Certification',
-        issuer: 'Issuing Organization',
-        status: 'Completed',
-      };
-    case 'language':
-      return {
-        name: 'Language Name',
-        proficiency: 'Professional working proficiency',
-      };
-  }
-}
-
 async function createCredential() {
-  if (!ctrl.gateState.value.enabled) return;
+  if (!ctrl.gateState.value.enabled || ctrl.isBusy.value) return;
   isCreating.value = true;
   try {
     const created = await createCmsDraft('credential_items', {
@@ -424,7 +413,7 @@ async function createCredential() {
       draftData: templateForKind(newKind.value),
     });
     records.value = [...records.value, created];
-    selectedId.value = created.id;
+    await selectCreatedRecord(created.id);
     pushToast({ title: 'Draft credential created', tone: 'success' });
   } catch (error) {
     pushToast({ title: 'Creation failed', description: classifyCmsError(error).message, tone: 'danger' });
@@ -434,7 +423,7 @@ async function createCredential() {
 }
 
 async function moveItem(index: number, delta: -1 | 1) {
-  if (!ctrl.gateState.value.enabled || index < 0) return;
+  if (!ctrl.gateState.value.enabled || ctrl.isBusy.value || index < 0) return;
   const target = index + delta;
   if (target < 0 || target >= records.value.length) return;
 
@@ -463,9 +452,8 @@ async function loadAll() {
   try {
     const fetched = await fetchCmsRecords('credential_items');
     records.value = fetched;
-    if (!selectedId.value || !fetched.some((r) => r.id === selectedId.value)) {
-      selectedId.value = fetched[0]?.id ?? null;
-    } else if (selectedRecord.value) {
+    await syncSelectionWithRecords(fetched);
+    if (selectedRecord.value) {
       ctrl.syncFromRecord(selectedRecord.value);
     }
   } catch (error) {

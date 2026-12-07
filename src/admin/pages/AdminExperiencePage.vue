@@ -14,7 +14,7 @@
           <RouterLink to="/admin/credentials" class="adm-subroute-link">
             Open Credentials
           </RouterLink>
-          <AdmButton type="button" variant="secondary" size="sm" :loading="isLoading" @click="loadAll">
+          <AdmButton type="button" variant="secondary" size="sm" :loading="isLoading" :disabled="ctrl.isBusy.value || isReordering || isCreating" @click="loadAll">
             <RefreshCw :size="14" aria-hidden="true" />
             <span>Refresh</span>
           </AdmButton>
@@ -22,7 +22,7 @@
             type="button"
             variant="primary"
             size="sm"
-            :disabled="!ctrl.gateState.value.enabled || isCreating"
+            :disabled="!ctrl.gateState.value.enabled || isCreating || ctrl.isBusy.value || isReordering"
             @click="createNewItem"
           >
             <Plus :size="14" aria-hidden="true" />
@@ -58,6 +58,7 @@
                 type="button"
                 class="adm-record-item"
                 :class="{ 'is-active': selectedId === rec.id }"
+                :disabled="ctrl.isBusy.value || isReordering || isCreating"
                 @click="selectRecord(rec.id)"
               >
                 <div class="adm-record-item__body">
@@ -85,7 +86,7 @@
                 <button
                   type="button"
                   class="adm-order-btn"
-                  :disabled="!ctrl.gateState.value.enabled || idx === 0 || isReordering"
+                  :disabled="!ctrl.gateState.value.enabled || idx === 0 || isReordering || ctrl.isBusy.value"
                   :aria-label="`Move ${String(rec.draftData.company || 'item')} up`"
                   @click="moveItem(idx, -1)"
                 >
@@ -94,7 +95,7 @@
                 <button
                   type="button"
                   class="adm-order-btn"
-                  :disabled="!ctrl.gateState.value.enabled || idx === records.length - 1 || isReordering"
+                  :disabled="!ctrl.gateState.value.enabled || idx === records.length - 1 || isReordering || ctrl.isBusy.value"
                   :aria-label="`Move ${String(rec.draftData.company || 'item')} down`"
                   @click="moveItem(idx, 1)"
                 >
@@ -105,7 +106,23 @@
           </ul>
         </aside>
 
-        <section v-if="selectedRecord" class="adm-card" aria-label="Edit experience entry">
+        <div v-if="requestedMissingId" class="adm-missing-record" role="alert">
+          <h2>Requested experience record unavailable</h2>
+          <p>
+            No experience record matches requested ID <code class="font-mono">{{ requestedMissingId }}</code>.
+            Select an item from the timeline rail or explicitly load the first available role below.
+          </p>
+          <AdmButton type="button" variant="secondary" size="sm" @click="clearMissingSelection">
+            Select first available record
+          </AdmButton>
+        </div>
+
+        <section
+          v-else-if="selectedRecord"
+          :key="selectedRecord.id"
+          class="adm-card"
+          aria-label="Edit experience entry"
+        >
           <AdmPublishToolbar
             :record="selectedRecord"
             :is-dirty="ctrl.isDirty.value"
@@ -117,65 +134,86 @@
             :publishing="ctrl.isPublishing.value"
             :busy="ctrl.isBusy.value"
             :has-conflict="ctrl.hasConflict.value"
+            :has-uncertain-outcome="ctrl.hasUncertainOutcome.value"
+            :can-save="ctrl.canSaveDraft.value"
+            :can-publish="ctrl.canPublish.value"
+            :can-discard="ctrl.canDiscardDraft.value"
+            :can-revert-local="ctrl.canRevertLocal.value"
+            :active-action="ctrl.activeOperation.value?.action ?? null"
+            :record-title="String(d.company || 'Experience')"
+            :short-id="formatShortRecordId(selectedRecord.id)"
             :error-message="ctrl.actionError.value"
             @save="ctrl.saveDraft()"
             @publish="ctrl.publishCurrent()"
             @discard="ctrl.discardChanges()"
+            @revert="ctrl.revertLocalEdits()"
             @preview="diffOpen = true"
-            @reload="loadAll"
+            @reload="ctrl.reloadOnConflict()"
           />
 
-          <div class="adm-field-grid">
-            <AdmInput v-model="d.company" label="Company / Organization" :error="err('company')" required />
-            <AdmInput v-model="d.role" label="Role Title" :error="err('role')" required />
-            <AdmInput v-model="d.period" label="Period" :error="err('period')" placeholder="2023 — Present" required />
-            <AdmInput v-model="d.slugKey" label="Slug Key" :error="err('slugKey')" mono required />
-            <div class="adm-field-full">
-              <AdmTextarea v-model="d.description" label="Role Description" :rows="4" :error="err('description')" required />
-            </div>
-            <div class="adm-field-full">
-              <AdmSwitch
-                id="exp-visible"
-                v-model="ctrl.localVisible.value"
-                label="Visible on site"
-                description="Controls whether this role renders in your About career timeline."
-              />
-            </div>
-          </div>
-
-          <div class="adm-repeat-list">
-            <div class="adm-repeat-card__head">
-              <h3 class="adm-card__title">Key Highlights (optional, max 6)</h3>
-              <AdmButton
-                type="button"
-                variant="secondary"
-                size="sm"
-                :disabled="highlights.length >= 6"
-                @click="addHighlight"
-              >
-                <Plus :size="14" aria-hidden="true" />
-                <span>Add Highlight</span>
-              </AdmButton>
+          <fieldset :disabled="ctrl.isBusy.value" class="adm-form-fieldset">
+            <div>
+              <p class="adm-field-group-label font-mono">Role Metadata</p>
+              <div class="adm-field-grid">
+                <AdmInput v-model="d.company" label="Company / Organization" :error="err('company')" required />
+                <AdmInput v-model="d.role" label="Role Title" :error="err('role')" required />
+                <AdmInput v-model="d.period" label="Period" :error="err('period')" placeholder="2023 — Present" required />
+                <AdmInput v-model="d.slugKey" label="Slug Key" :error="err('slugKey')" mono required />
+              </div>
             </div>
 
-            <div v-for="(_hl, idx) in highlights" :key="idx" class="adm-inline-row">
-              <AdmInput
-                :model-value="highlights[idx]"
-                :label="`Highlight ${idx + 1}`"
-                :error="err(`highlights.${idx}`)"
-                @update:model-value="setHighlight(idx, $event)"
-              />
-              <AdmButton
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Remove highlight"
-                @click="removeHighlight(idx)"
-              >
-                <Trash2 :size="14" aria-hidden="true" />
-              </AdmButton>
+            <div>
+              <p class="adm-field-group-label font-mono">Role Description &amp; Visibility</p>
+              <div class="adm-field-grid">
+                <div class="adm-field-full">
+                  <AdmTextarea v-model="d.description" label="Role Description" :rows="4" :error="err('description')" required />
+                </div>
+                <div class="adm-field-full">
+                  <AdmSwitch
+                    id="exp-visible"
+                    v-model="ctrl.localVisible.value"
+                    label="Visible on site"
+                    description="Controls whether this role renders in your About career timeline."
+                  />
+                </div>
+              </div>
             </div>
-          </div>
+
+            <div class="adm-repeat-list">
+              <div class="adm-repeat-card__head">
+                <h3 class="adm-card__title">Key Highlights (optional, max 6)</h3>
+                <AdmButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  :disabled="highlights.length >= 6 || ctrl.isBusy.value"
+                  @click="addHighlight"
+                >
+                  <Plus :size="14" aria-hidden="true" />
+                  <span>Add Highlight</span>
+                </AdmButton>
+              </div>
+
+              <div v-for="(_hl, idx) in highlights" :key="`${selectedRecord.id}-hl-${idx}`" class="adm-inline-row">
+                <AdmInput
+                  :model-value="highlights[idx]"
+                  :label="`Highlight ${idx + 1}`"
+                  :error="err(`highlights.${idx}`)"
+                  @update:model-value="setHighlight(idx, $event)"
+                />
+                <AdmButton
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Remove highlight"
+                  :disabled="ctrl.isBusy.value"
+                  @click="removeHighlight(idx)"
+                >
+                  <Trash2 :size="14" aria-hidden="true" />
+                </AdmButton>
+              </div>
+            </div>
+          </fieldset>
 
           <div class="adm-lifecycle-footer">
             <span class="adm-card__sub font-mono">sort_order: {{ ctrl.localSortOrder.value }}</span>
@@ -240,30 +278,41 @@ import AdmReleaseGateBanner from '@/admin/components/editors/AdmReleaseGateBanne
 import AdmPublishToolbar from '@/admin/components/editors/AdmPublishToolbar.vue';
 import AdmDiffPreviewDialog from '@/admin/components/editors/AdmDiffPreviewDialog.vue';
 import { useAdminToast } from '@/admin/composables/useAdminToast';
-import { useConfirmDialog } from '@/admin/composables/useConfirmDialog';
+import { useAdminRecordSelection } from '@/admin/composables/useAdminRecordSelection';
 import { useCmsRecordController } from '@/admin/composables/useCmsRecordController';
 import {
   classifyCmsError,
   createCmsDraft,
   fetchCmsRecords,
+  formatShortRecordId,
   reorderCmsRecords,
   type CmsRecord,
 } from '@/admin/services/adminContentService';
 
 const { pushToast } = useAdminToast();
-const { confirm } = useConfirmDialog();
 
 const isLoading = ref(true);
 const isCreating = ref(false);
 const isReordering = ref(false);
 const loadError = ref<string | null>(null);
 const records = ref<CmsRecord<Record<string, unknown>>[]>([]);
-const selectedId = ref<string | null>(null);
 const diffOpen = ref(false);
 
-const selectedRecord = computed(
-  () => records.value.find((r) => r.id === selectedId.value) ?? null
-);
+const {
+  selectedId,
+  selectedRecord,
+  requestedMissingId,
+  syncSelectionWithRecords,
+  selectRecord,
+  clearMissingSelection,
+  selectCreatedRecord,
+  handleRecordDeleted,
+} = useAdminRecordSelection({
+  records,
+  isDirty: () => ctrl.isDirty.value,
+  isBusy: () => ctrl.isBusy.value || isReordering.value || isCreating.value,
+  itemNoun: 'experience record',
+});
 
 const ctrl = useCmsRecordController({
   table: 'experience_items',
@@ -273,7 +322,7 @@ const ctrl = useCmsRecordController({
   },
   onRecordDeleted: (deletedId) => {
     records.value = records.value.filter((r) => r.id !== deletedId);
-    selectedId.value = records.value[0]?.id ?? null;
+    void handleRecordDeleted(deletedId);
   },
   onReloadRequested: async () => {
     await loadAll();
@@ -322,23 +371,8 @@ function removeHighlight(idx: number) {
   }
 }
 
-async function selectRecord(nextId: string) {
-  if (nextId === selectedId.value) return;
-  if (ctrl.isDirty.value) {
-    const leave = await confirm({
-      title: 'Discard unsaved edits?',
-      description: 'Switching items will discard unsaved edits on the current experience record.',
-      confirmLabel: 'Switch item',
-      cancelLabel: 'Stay',
-      danger: true,
-    });
-    if (!leave) return;
-  }
-  selectedId.value = nextId;
-}
-
 async function createNewItem() {
-  if (!ctrl.gateState.value.enabled) return;
+  if (!ctrl.gateState.value.enabled || ctrl.isBusy.value) return;
   isCreating.value = true;
   try {
     const nextOrder = records.value.length + 1;
@@ -354,7 +388,7 @@ async function createNewItem() {
       },
     });
     records.value = [...records.value, created];
-    selectedId.value = created.id;
+    await selectCreatedRecord(created.id);
     pushToast({ title: 'Draft role created', tone: 'success' });
   } catch (error) {
     pushToast({ title: 'Could not create item', description: classifyCmsError(error).message, tone: 'danger' });
@@ -364,7 +398,7 @@ async function createNewItem() {
 }
 
 async function moveItem(index: number, delta: -1 | 1) {
-  if (!ctrl.gateState.value.enabled) return;
+  if (!ctrl.gateState.value.enabled || ctrl.isBusy.value) return;
   const target = index + delta;
   if (target < 0 || target >= records.value.length) return;
 
@@ -393,9 +427,8 @@ async function loadAll() {
   try {
     const fetched = await fetchCmsRecords('experience_items');
     records.value = fetched;
-    if (!selectedId.value || !fetched.some((r) => r.id === selectedId.value)) {
-      selectedId.value = fetched[0]?.id ?? null;
-    } else if (selectedRecord.value) {
+    await syncSelectionWithRecords(fetched);
+    if (selectedRecord.value) {
       ctrl.syncFromRecord(selectedRecord.value);
     }
   } catch (error) {

@@ -1,8 +1,8 @@
-import { computed, ref, shallowRef, type Ref } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAdminAuth } from '@/admin/composables/useAdminAuth';
 import { useAdminToast } from '@/admin/composables/useAdminToast';
-import { useConfirmDialog } from '@/admin/composables/useConfirmDialog';
+import { useConfirmDialog, type ConfirmMetaRow } from '@/admin/composables/useConfirmDialog';
 import { useUnsavedChanges } from '@/admin/composables/useUnsavedChanges';
 import { getAdminMutationGateState } from '@/admin/config/releaseGate';
 import {
@@ -11,13 +11,19 @@ import {
   computeRecordDiff,
   deleteCmsRecord,
   discardCmsDraft,
+  fetchCmsRecordById,
+  formatShortRecordId,
+  getCmsRecordDisplayName,
+  hasPublishableChanges,
   publishCmsRecord,
   saveCmsDraft,
+  stableSerialize,
   unpublishCmsRecord,
-  validateCmsPayload,
   type CmsRecord,
   type CredentialKind,
   type D3ContentTable,
+  type DiffEntry,
+  validateCmsPayload,
 } from '@/admin/services/adminContentService';
 import type { PersonalSectionKey } from '@/schemas/portfolioSchemas';
 
@@ -28,17 +34,33 @@ function cloneJsonPayload<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-function stableSerialize(val: unknown): string {
-  if (Array.isArray(val)) {
-    return `[${val.map((item) => stableSerialize(item)).join(',')}]`;
-  }
-  if (val !== null && typeof val === 'object') {
-    const entries = Object.entries(val as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => a.localeCompare(b));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableSerialize(v)}`).join(',')}}`;
-  }
-  return JSON.stringify(val);
+export type CmsEditorialState = 'clean' | 'unsaved' | 'saved_draft' | 'busy' | 'conflict';
+export type CmsOperationKind =
+  | 'save'
+  | 'publish'
+  | 'discard'
+  | 'revert'
+  | 'unpublish'
+  | 'archive'
+  | 'delete'
+  | 'reconcile';
+
+export interface CmsOperationContext<TData extends Record<string, unknown>> {
+  opId: number;
+  action: CmsOperationKind;
+  table: D3ContentTable;
+  recordId: string;
+  recordName: string;
+  shortId: string;
+  recordSnapshot: CmsRecord<TData>;
+  startedGeneration: number;
+  expectedVersion: number;
+  expectedUpdatedAt: string | null;
+  validatedDraft: TData;
+  visible: boolean;
+  sortOrder: number | null;
+  kind: CredentialKind | null;
+  diffs: DiffEntry[];
 }
 
 export interface UseCmsEditorOptions<TData extends Record<string, unknown>> {
@@ -66,9 +88,27 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
   const isSaving = shallowRef(false);
   const isPublishing = shallowRef(false);
   const isMutating = shallowRef(false);
+  const activeOperation = shallowRef<CmsOperationContext<TData> | null>(null);
   const actionError = ref<string | null>(null);
   const hasConflict = shallowRef(false);
+  const hasUncertainOutcome = shallowRef(false);
+  const uncertainRecordId = ref<string | null>(null);
   const publishNote = ref('');
+  const isUnmounted = shallowRef(false);
+
+  let selectionGeneration = 0;
+  let nextOpId = 0;
+
+  onScopeDispose(() => {
+    isUnmounted.value = true;
+  });
+
+  watch(
+    () => options.selectedRecord.value?.id ?? null,
+    () => {
+      selectionGeneration += 1;
+    }
+  );
 
   const gateState = computed(() => getAdminMutationGateState());
 
@@ -82,6 +122,8 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
   const syncFromRecord = (record: CmsRecord<TData> | null) => {
     actionError.value = null;
     hasConflict.value = false;
+    hasUncertainOutcome.value = false;
+    uncertainRecordId.value = null;
     publishNote.value = '';
     if (!record) {
       localDraft.value = {} as TData;
@@ -117,7 +159,24 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
     );
   });
 
-  useUnsavedChanges(isDirty);
+  const isBusy = computed(
+    () =>
+      Boolean(activeOperation.value) ||
+      isSaving.value ||
+      isPublishing.value ||
+      isMutating.value
+  );
+
+  useUnsavedChanges(isDirty, {
+    isBusy,
+    onBusyBlocked: () => {
+      pushToast({
+        title: 'Operation in progress',
+        description: 'Wait for the active save or publication request to finish before leaving.',
+        tone: 'warning',
+      });
+    },
+  });
 
   const validation = computed(() => {
     const rec = options.selectedRecord.value;
@@ -148,31 +207,173 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
     );
   });
 
-  const handleFailure = (err: unknown, fallbackTitle: string) => {
-    const cmsErr = classifyCmsError(err);
-    actionError.value = cmsErr.message;
+  const publishableSavedDraft = computed(() => {
+    const rec = options.selectedRecord.value;
+    if (!rec || isDirty.value) return false;
+    return hasPublishableChanges(rec);
+  });
 
-    if (cmsErr.category === 'conflict') {
-      hasConflict.value = true;
+  const canSaveDraft = computed(
+    () =>
+      !isBusy.value &&
+      !hasConflict.value &&
+      !hasUncertainOutcome.value &&
+      gateState.value.enabled &&
+      Boolean(options.selectedRecord.value) &&
+      isDirty.value &&
+      validation.value.valid
+  );
+
+  const canPublish = computed(
+    () =>
+      !isBusy.value &&
+      !hasConflict.value &&
+      !hasUncertainOutcome.value &&
+      gateState.value.enabled &&
+      Boolean(options.selectedRecord.value) &&
+      !isDirty.value &&
+      publishableSavedDraft.value &&
+      validation.value.valid
+  );
+
+  const canDiscardDraft = computed(() => {
+    const rec = options.selectedRecord.value;
+    if (!rec) return false;
+    return (
+      !isBusy.value &&
+      !hasConflict.value &&
+      !hasUncertainOutcome.value &&
+      gateState.value.enabled &&
+      !isDirty.value &&
+      Boolean(rec.hasUnpublishedChanges && rec.publishedData !== null)
+    );
+  });
+
+  const canRevertLocal = computed(
+    () =>
+      !isBusy.value &&
+      Boolean(options.selectedRecord.value) &&
+      isDirty.value
+  );
+
+  const editorialState = computed<CmsEditorialState>(() => {
+    if (hasConflict.value || hasUncertainOutcome.value) return 'conflict';
+    if (isBusy.value) return 'busy';
+    if (isDirty.value) return 'unsaved';
+    if (publishableSavedDraft.value) return 'saved_draft';
+    return 'clean';
+  });
+
+  function isContextStillActive(ctx: CmsOperationContext<TData>): boolean {
+    return (
+      !isUnmounted.value &&
+      options.selectedRecord.value?.id === ctx.recordId &&
+      selectionGeneration === ctx.startedGeneration
+    );
+  }
+
+  function captureOperationContext(
+    action: CmsOperationKind,
+    rec: CmsRecord<TData>
+  ): CmsOperationContext<TData> {
+    nextOpId += 1;
+    const savedDiffs = computeRecordDiff(
+      rec.publishedData as Record<string, unknown> | null,
+      rec.draftData as Record<string, unknown>,
+      {
+        publishedVisible: rec.publishedIsVisible,
+        draftVisible: rec.isVisible,
+        publishedSortOrder: rec.publishedSortOrder,
+        draftSortOrder: rec.sortOrder !== null ? rec.sortOrder : undefined,
+        publishedKind: rec.publishedKind,
+        draftKind: rec.kind,
+      }
+    );
+
+    return {
+      opId: nextOpId,
+      action,
+      table: options.table,
+      recordId: String(rec.id),
+      recordName: getCmsRecordDisplayName(options.table, rec),
+      shortId: formatShortRecordId(rec.id),
+      recordSnapshot: cloneJsonPayload(rec),
+      startedGeneration: selectionGeneration,
+      expectedVersion: rec.version,
+      expectedUpdatedAt: rec.updatedAt,
+      validatedDraft: cloneJsonPayload(localDraft.value),
+      visible: localVisible.value,
+      sortOrder: rec.sortOrder !== null ? localSortOrder.value : null,
+      kind: localKind.value,
+      diffs: savedDiffs,
+    };
+  }
+
+  function buildConfirmMeta(
+    actionLabel: string,
+    ctx: CmsOperationContext<TData>,
+    extra: ConfirmMetaRow[] = []
+  ): ConfirmMetaRow[] {
+    return [
+      { label: 'Action', value: actionLabel },
+      { label: 'Record', value: ctx.recordName },
+      { label: 'Entity type', value: ctx.table, mono: true },
+      { label: 'Record ID', value: ctx.shortId, title: ctx.recordId, mono: true },
+      ...extra,
+    ];
+  }
+
+  const handleFailure = (
+    err: unknown,
+    fallbackTitle: string,
+    ctx: CmsOperationContext<TData>
+  ) => {
+    const cmsErr = classifyCmsError(err);
+
+    if (!isUnmounted.value && isContextStillActive(ctx)) {
+      actionError.value = cmsErr.message;
+      if (cmsErr.category === 'conflict') {
+        hasConflict.value = true;
+      }
+      if (cmsErr.category === 'network') {
+        hasUncertainOutcome.value = true;
+        uncertainRecordId.value = ctx.recordId;
+        actionError.value =
+          'Network response was interrupted before completion could be verified. Reload the exact record to inspect its saved state before retrying or publishing.';
+      }
     }
+
     if (cmsErr.category === 'auth') {
-      pushToast({
-        title: 'Session verification required',
-        description: cmsErr.message,
-        tone: 'danger',
-      });
+      if (!isUnmounted.value) {
+        pushToast({
+          title: 'Session verification required',
+          description: cmsErr.message,
+          tone: 'danger',
+        });
+      }
       void router.replace('/admin/login');
       return;
     }
 
-    pushToast({
-      title: fallbackTitle,
-      description: cmsErr.message,
-      tone: cmsErr.category === 'release_gate' || cmsErr.category === 'conflict' ? 'warning' : 'danger',
-    });
+    if (!isUnmounted.value) {
+      pushToast({
+        title: fallbackTitle,
+        description:
+          cmsErr.category === 'network' && isContextStillActive(ctx)
+            ? actionError.value || cmsErr.message
+            : cmsErr.message,
+        tone:
+          cmsErr.category === 'release_gate' || cmsErr.category === 'conflict' || cmsErr.category === 'network'
+            ? 'warning'
+            : 'danger',
+      });
+    }
   };
 
   const ensureAuthenticatedAndUnlocked = (): CmsRecord<TData> | null => {
+    if (isBusy.value || activeOperation.value !== null) {
+      return null;
+    }
     if (status.value !== 'authenticated_aal2') {
       void router.replace('/admin/login');
       return null;
@@ -190,9 +391,45 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
     return rec;
   };
 
+  function validateTargetAfterBoundary(ctx: CmsOperationContext<TData>): boolean {
+    if (!isContextStillActive(ctx)) {
+      return false;
+    }
+    const cur = options.selectedRecord.value;
+    if (!cur || cur.id !== ctx.recordId) {
+      return false;
+    }
+    return true;
+  }
+
+  function applyUpdatedRecord(ctx: CmsOperationContext<TData>, updated: CmsRecord<TData>) {
+    if (updated.id !== ctx.recordId) {
+      throw new Error(`Unexpected response UUID: expected ${ctx.recordId}, got ${updated.id}.`);
+    }
+    if (isUnmounted.value) return;
+
+    options.onRecordUpdated(updated);
+    if (isContextStillActive(ctx)) {
+      syncFromRecord(updated);
+    }
+  }
+
   const saveDraft = async (): Promise<CmsRecord<TData> | null> => {
     const rec = ensureAuthenticatedAndUnlocked();
     if (!rec) return null;
+
+    if (hasUncertainOutcome.value) {
+      pushToast({
+        title: 'Reconcile record first',
+        description: 'Reload the record from Supabase before attempting another save.',
+        tone: 'warning',
+      });
+      return null;
+    }
+
+    if (!isDirty.value) {
+      return null;
+    }
 
     if (!validation.value.valid) {
       actionError.value = validation.value.issueList[0] ?? 'Fix validation errors before saving.';
@@ -204,43 +441,79 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
       return null;
     }
 
+    const ctx = captureOperationContext('save', rec);
+    activeOperation.value = ctx;
     isSaving.value = true;
     actionError.value = null;
     hasConflict.value = false;
+
     try {
       const extra: Record<string, unknown> = {};
-      if (options.table === 'credential_items' && localKind.value) {
-        extra.kind = localKind.value;
+      if (ctx.table === 'credential_items' && ctx.kind) {
+        extra.kind = ctx.kind;
       }
       const updated = await saveCmsDraft(
-        options.table,
-        rec,
+        ctx.table,
+        ctx.recordSnapshot,
         {
-          draftData: localDraft.value,
-          isVisible: localVisible.value,
-          sortOrder: rec.sortOrder !== null ? localSortOrder.value : null,
+          draftData: ctx.validatedDraft,
+          isVisible: ctx.visible,
+          sortOrder: ctx.sortOrder,
           extra,
         }
       );
-      options.onRecordUpdated(updated);
-      syncFromRecord(updated);
-      pushToast({
-        title: 'Draft saved',
-        description: `Draft updated cleanly (v${updated.version}). Public site unchanged until published.`,
-        tone: 'success',
-      });
+      applyUpdatedRecord(ctx, updated);
+      if (!isUnmounted.value && isContextStillActive(ctx)) {
+        pushToast({
+          title: 'Draft saved',
+          description: `${ctx.recordName} saved to draft (v${updated.version}). Live public site unchanged until published.`,
+          tone: 'success',
+        });
+      }
       return updated;
     } catch (err) {
-      handleFailure(err, 'Could not save draft');
+      handleFailure(err, 'Could not save draft', ctx);
       return null;
     } finally {
       isSaving.value = false;
+      if (activeOperation.value?.opId === ctx.opId) {
+        activeOperation.value = null;
+      }
     }
   };
 
   const publishCurrent = async (noteOverride?: string): Promise<CmsRecord<TData> | null> => {
     const rec = ensureAuthenticatedAndUnlocked();
     if (!rec) return null;
+
+    if (hasUncertainOutcome.value) {
+      pushToast({
+        title: 'Reconcile record first',
+        description: 'Reload the record to verify remote state before publishing.',
+        tone: 'warning',
+      });
+      return null;
+    }
+
+    if (isDirty.value) {
+      actionError.value = 'Unsaved local edits must be saved to draft before publishing.';
+      pushToast({
+        title: 'Save draft before publishing',
+        description: actionError.value,
+        tone: 'warning',
+      });
+      return null;
+    }
+
+    if (!hasPublishableChanges(rec)) {
+      actionError.value = 'No unpublished content or metadata changes to publish.';
+      pushToast({
+        title: 'Nothing to publish',
+        description: actionError.value,
+        tone: 'neutral',
+      });
+      return null;
+    }
 
     if (!validation.value.valid) {
       actionError.value = validation.value.issueList[0] ?? 'Fix validation errors before publishing.';
@@ -252,45 +525,130 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
       return null;
     }
 
-    const approved = await confirm({
-      title: 'Publish changes live?',
-      description: isDirty.value
-        ? 'Your unsaved local edits will be saved to draft first, validated on the server, and published to the public portfolio.'
-        : 'This will validate and promote the current draft to the public portfolio view and record a snapshot revision.',
-      confirmLabel: 'Publish live',
-      cancelLabel: 'Cancel',
-    });
-    if (!approved) return null;
-
+    const ctx = captureOperationContext('publish', rec);
+    activeOperation.value = ctx;
     isPublishing.value = true;
     actionError.value = null;
     hasConflict.value = false;
+
     try {
-      let target = rec;
-      if (isDirty.value) {
-        const saved = await saveDraft();
-        if (!saved) return null;
-        target = saved;
+      const nextVersionLabel =
+        ctx.recordSnapshot.status === 'published'
+          ? `v${ctx.expectedVersion} -> v${ctx.expectedVersion + 1}`
+          : `Draft -> v${Math.max(1, ctx.expectedVersion)}`;
+
+      const approved = await confirm({
+        title: `Publish ${ctx.recordName}?`,
+        description:
+          'This validates and promotes the saved draft to the live public portfolio view and records a new revision snapshot.',
+        confirmLabel: 'Publish changes',
+        cancelLabel: 'Keep as draft',
+        tone: 'neutral',
+        metaRows: buildConfirmMeta('Publish saved draft', ctx, [
+          {
+            label: 'Version',
+            value:
+              ctx.recordSnapshot.status === 'published'
+                ? `Current v${ctx.expectedVersion} · Expected next ${nextVersionLabel}`
+                : `Status ${ctx.recordSnapshot.status} · Target ${nextVersionLabel}`,
+            mono: true,
+          },
+        ]),
+        diffs: ctx.diffs,
+        warningNote:
+          'Publishing updates the hosted Supabase portfolio immediately and may affect the live website.',
+      });
+
+      if (!approved || !validateTargetAfterBoundary(ctx)) {
+        return null;
       }
 
       const published = await publishCmsRecord(
-        options.table,
-        target,
+        ctx.table,
+        ctx.recordSnapshot,
         noteOverride ?? publishNote.value
       );
-      options.onRecordUpdated(published);
-      syncFromRecord(published);
-      pushToast({
-        title: 'Published to live portfolio',
-        description: `Revision v${published.version} is now live.`,
-        tone: 'success',
-      });
+      applyUpdatedRecord(ctx, published);
+      if (!isUnmounted.value && isContextStillActive(ctx)) {
+        pushToast({
+          title: 'Published to live portfolio',
+          description: `${ctx.recordName} (v${published.version}) is now live.`,
+          tone: 'success',
+        });
+      }
       return published;
     } catch (err) {
-      handleFailure(err, 'Publication failed');
+      const cmsErr = classifyCmsError(err);
+      if (cmsErr.code === 'NO_OP_PUBLISH') {
+        if (!isUnmounted.value && isContextStillActive(ctx)) {
+          actionError.value = cmsErr.message;
+          pushToast({
+            title: 'Nothing to publish',
+            description: cmsErr.message,
+            tone: 'neutral',
+          });
+          if (!isDirty.value) {
+            try {
+              const latest = await fetchCmsRecordById<TData>(ctx.table, ctx.recordId);
+              if (latest && !isUnmounted.value && isContextStillActive(ctx) && !isDirty.value) {
+                applyUpdatedRecord(ctx, latest);
+                actionError.value = cmsErr.message;
+              }
+            } catch {
+              // Keep the explicit no-op notice if reconciliation fetch fails or is unavailable.
+            }
+          }
+        }
+        return null;
+      }
+      handleFailure(err, 'Publication failed', ctx);
       return null;
     } finally {
       isPublishing.value = false;
+      if (activeOperation.value?.opId === ctx.opId) {
+        activeOperation.value = null;
+      }
+    }
+  };
+
+  const revertLocalEdits = async (): Promise<boolean> => {
+    if (isBusy.value || activeOperation.value !== null) return false;
+    const rec = options.selectedRecord.value;
+    if (!rec || !isDirty.value) return false;
+
+    const ctx = captureOperationContext('revert', rec);
+    activeOperation.value = ctx;
+    isMutating.value = true;
+
+    try {
+      const approved = await confirm({
+        title: `Revert unsaved edits for ${ctx.recordName}?`,
+        description:
+          'Discards unsaved in-browser edits and restores fields back to the last saved draft.',
+        confirmLabel: 'Revert unsaved edits',
+        cancelLabel: 'Keep editing',
+        tone: 'danger',
+        metaRows: buildConfirmMeta('Revert local edits', ctx),
+      });
+
+      if (!approved || !validateTargetAfterBoundary(ctx)) {
+        return false;
+      }
+
+      syncFromRecord(rec);
+      if (!isUnmounted.value) {
+        pushToast({
+          title: 'Local edits reverted',
+          description: `Restored ${ctx.recordName} to the last saved draft.`,
+          tone: 'neutral',
+        });
+      }
+      return true;
+    } finally {
+      isMutating.value = false;
+      if (activeOperation.value?.opId === ctx.opId) {
+        activeOperation.value = null;
+      }
     }
   };
 
@@ -299,36 +657,76 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
     if (!rec) return;
 
     if (!rec.hasUnpublishedChanges && isDirty.value) {
-      syncFromRecord(rec);
-      pushToast({ title: 'Local edits reverted', tone: 'neutral' });
+      await revertLocalEdits();
+      return;
+    }
+
+    if (isDirty.value) {
+      pushToast({
+        title: 'Revert unsaved edits first',
+        description: 'Revert or save your local edits before discarding the saved database draft.',
+        tone: 'warning',
+      });
       return;
     }
 
     const gated = ensureAuthenticatedAndUnlocked();
     if (!gated) return;
 
-    const approved = await confirm({
-      title: 'Discard unpublished draft?',
-      description:
-        'Reverts the draft back to the currently published payload and clears local unsaved changes.',
-      confirmLabel: 'Discard draft',
-      cancelLabel: 'Keep editing',
-      danger: true,
-    });
-    if (!approved) return;
+    if (hasUncertainOutcome.value) {
+      pushToast({
+        title: 'Reconcile record first',
+        description: 'Reload the record from Supabase before discarding its draft.',
+        tone: 'warning',
+      });
+      return;
+    }
 
+    if (!gated.hasUnpublishedChanges || gated.publishedData === null) {
+      return;
+    }
+
+    const ctx = captureOperationContext('discard', gated);
+    activeOperation.value = ctx;
     isMutating.value = true;
     actionError.value = null;
     hasConflict.value = false;
+
     try {
-      const reverted = await discardCmsDraft(options.table, rec);
-      options.onRecordUpdated(reverted);
-      syncFromRecord(reverted);
-      pushToast({ title: 'Draft discarded cleanly', tone: 'neutral' });
+      const approved = await confirm({
+        title: `Discard unpublished draft for ${ctx.recordName}?`,
+        description:
+          'Reverts the saved database draft back to the currently published snapshot without creating a publication revision.',
+        confirmLabel: 'Discard unpublished draft',
+        cancelLabel: 'Keep draft',
+        tone: 'danger',
+        metaRows: buildConfirmMeta('Discard saved draft', ctx, [
+          { label: 'Published version', value: `v${ctx.expectedVersion} (unchanged)`, mono: true },
+        ]),
+        diffs: ctx.diffs,
+        warningNote: 'Live public portfolio content remains unchanged.',
+      });
+
+      if (!approved || !validateTargetAfterBoundary(ctx)) {
+        return;
+      }
+
+      const reverted = await discardCmsDraft(ctx.table, ctx.recordSnapshot);
+      applyUpdatedRecord(ctx, reverted);
+      if (!isUnmounted.value && isContextStillActive(ctx)) {
+        pushToast({
+          title: 'Unpublished draft discarded',
+          description: `${ctx.recordName} draft reverted to live v${reverted.version}.`,
+          tone: 'neutral',
+        });
+      }
     } catch (err) {
-      handleFailure(err, 'Could not discard draft');
+      handleFailure(err, 'Could not discard draft', ctx);
     } finally {
       isMutating.value = false;
+      if (activeOperation.value?.opId === ctx.opId) {
+        activeOperation.value = null;
+      }
     }
   };
 
@@ -336,27 +734,47 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
     const rec = ensureAuthenticatedAndUnlocked();
     if (!rec) return;
 
-    const approved = await confirm({
-      title: 'Unpublish from live site?',
-      description:
-        'Hides this item from public views immediately while keeping its draft copy intact in the CMS.',
-      confirmLabel: 'Unpublish',
-      cancelLabel: 'Cancel',
-      danger: true,
-    });
-    if (!approved) return;
+    if (isDirty.value) {
+      pushToast({
+        title: 'Unsaved local edits present',
+        description: 'Save or revert local edits before unpublishing.',
+        tone: 'warning',
+      });
+      return;
+    }
 
+    const ctx = captureOperationContext('unpublish', rec);
+    activeOperation.value = ctx;
     isMutating.value = true;
     actionError.value = null;
+
     try {
-      const updated = await unpublishCmsRecord(options.table, rec);
-      options.onRecordUpdated(updated);
-      syncFromRecord(updated);
-      pushToast({ title: 'Unpublished cleanly', tone: 'neutral' });
+      const approved = await confirm({
+        title: `Unpublish ${ctx.recordName}?`,
+        description:
+          'Removes this item from public views immediately while preserving its draft copy in Portfolio Studio.',
+        confirmLabel: 'Unpublish record',
+        cancelLabel: 'Keep published',
+        tone: 'danger',
+        metaRows: buildConfirmMeta('Unpublish live record', ctx, [
+          { label: 'Current version', value: `v${ctx.expectedVersion}`, mono: true },
+        ]),
+        warningNote: 'Public visitors will no longer see this item until republished.',
+      });
+      if (!approved || !validateTargetAfterBoundary(ctx)) return;
+
+      const updated = await unpublishCmsRecord(ctx.table, ctx.recordSnapshot);
+      applyUpdatedRecord(ctx, updated);
+      if (!isUnmounted.value && isContextStillActive(ctx)) {
+        pushToast({ title: 'Unpublished cleanly', tone: 'neutral' });
+      }
     } catch (err) {
-      handleFailure(err, 'Could not unpublish item');
+      handleFailure(err, 'Could not unpublish item', ctx);
     } finally {
       isMutating.value = false;
+      if (activeOperation.value?.opId === ctx.opId) {
+        activeOperation.value = null;
+      }
     }
   };
 
@@ -364,27 +782,46 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
     const rec = ensureAuthenticatedAndUnlocked();
     if (!rec) return;
 
-    const approved = await confirm({
-      title: 'Archive record?',
-      description:
-        'Moves this item out of public views and sets status to archived. Draft data stays preserved.',
-      confirmLabel: 'Archive',
-      cancelLabel: 'Cancel',
-      danger: true,
-    });
-    if (!approved) return;
+    if (isDirty.value) {
+      pushToast({
+        title: 'Unsaved local edits present',
+        description: 'Save or revert local edits before archiving.',
+        tone: 'warning',
+      });
+      return;
+    }
 
+    const ctx = captureOperationContext('archive', rec);
+    activeOperation.value = ctx;
     isMutating.value = true;
     actionError.value = null;
+
     try {
-      const updated = await archiveCmsRecord(options.table, rec, note);
-      options.onRecordUpdated(updated);
-      syncFromRecord(updated);
-      pushToast({ title: 'Record archived', tone: 'neutral' });
+      const approved = await confirm({
+        title: `Archive ${ctx.recordName}?`,
+        description:
+          'Moves this item out of public views and sets its lifecycle status to archived while keeping draft data intact.',
+        confirmLabel: 'Archive record',
+        cancelLabel: 'Cancel',
+        tone: 'danger',
+        metaRows: buildConfirmMeta('Archive record', ctx, [
+          { label: 'Current version', value: `v${ctx.expectedVersion}`, mono: true },
+        ]),
+      });
+      if (!approved || !validateTargetAfterBoundary(ctx)) return;
+
+      const updated = await archiveCmsRecord(ctx.table, ctx.recordSnapshot, note);
+      applyUpdatedRecord(ctx, updated);
+      if (!isUnmounted.value && isContextStillActive(ctx)) {
+        pushToast({ title: 'Record archived', tone: 'neutral' });
+      }
     } catch (err) {
-      handleFailure(err, 'Could not archive record');
+      handleFailure(err, 'Could not archive record', ctx);
     } finally {
       isMutating.value = false;
+      if (activeOperation.value?.opId === ctx.opId) {
+        activeOperation.value = null;
+      }
     }
   };
 
@@ -392,31 +829,106 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
     const rec = ensureAuthenticatedAndUnlocked();
     if (!rec) return;
 
-    const approved = await confirm({
-      title: 'Permanently delete archived/draft item?',
-      description:
-        'Only unpublished or archived non-core records can be permanently removed. This cannot be undone.',
-      confirmLabel: 'Delete permanently',
-      cancelLabel: 'Cancel',
-      danger: true,
-    });
-    if (!approved) return;
-
+    const ctx = captureOperationContext('delete', rec);
+    activeOperation.value = ctx;
     isMutating.value = true;
     actionError.value = null;
+
     try {
-      await deleteCmsRecord(options.table, rec);
-      options.onRecordDeleted?.(rec.id);
-      pushToast({ title: 'Item deleted', tone: 'neutral' });
+      const approved = await confirm({
+        title: `Permanently delete ${ctx.recordName}?`,
+        description:
+          'Only unpublished or archived non-core records can be permanently deleted. This action cannot be undone.',
+        confirmLabel: 'Delete permanently',
+        cancelLabel: 'Cancel',
+        tone: 'danger',
+        metaRows: buildConfirmMeta('Permanent delete', ctx, [
+          { label: 'Current status', value: `${ctx.recordSnapshot.status} · v${ctx.expectedVersion}`, mono: true },
+        ]),
+        warningNote: 'Permanent deletion cannot be reversed from the editor.',
+      });
+      if (!approved || !validateTargetAfterBoundary(ctx)) return;
+
+      await deleteCmsRecord(ctx.table, ctx.recordSnapshot);
+      if (!isUnmounted.value) {
+        options.onRecordDeleted?.(ctx.recordId);
+        pushToast({ title: 'Item deleted', tone: 'neutral' });
+      }
     } catch (err) {
-      handleFailure(err, 'Could not delete item');
+      handleFailure(err, 'Could not delete item', ctx);
     } finally {
       isMutating.value = false;
+      if (activeOperation.value?.opId === ctx.opId) {
+        activeOperation.value = null;
+      }
+    }
+  };
+
+  const reconcileRecord = async (): Promise<void> => {
+    if (isBusy.value || activeOperation.value !== null) return;
+    const targetId = uncertainRecordId.value ?? options.selectedRecord.value?.id ?? null;
+    if (!targetId) {
+      await reloadOnConflict();
+      return;
+    }
+
+    const ctxRec = options.selectedRecord.value;
+    const dummyCtx: CmsOperationContext<TData> = {
+      opId: ++nextOpId,
+      action: 'reconcile',
+      table: options.table,
+      recordId: String(targetId),
+      recordName: getCmsRecordDisplayName(options.table, ctxRec),
+      shortId: formatShortRecordId(targetId),
+      recordSnapshot: ctxRec ? cloneJsonPayload(ctxRec) : ({} as CmsRecord<TData>),
+      startedGeneration: selectionGeneration,
+      expectedVersion: ctxRec?.version ?? 1,
+      expectedUpdatedAt: ctxRec?.updatedAt ?? null,
+      validatedDraft: cloneJsonPayload(localDraft.value),
+      visible: localVisible.value,
+      sortOrder: localSortOrder.value,
+      kind: localKind.value,
+      diffs: [],
+    };
+
+    activeOperation.value = dummyCtx;
+    isMutating.value = true;
+
+    try {
+      const fresh = await fetchCmsRecordById<TData>(options.table, targetId);
+      if (!isUnmounted.value) {
+        options.onRecordUpdated(fresh);
+        if (options.selectedRecord.value?.id === fresh.id) {
+          syncFromRecord(fresh);
+        }
+        hasConflict.value = false;
+        hasUncertainOutcome.value = false;
+        uncertainRecordId.value = null;
+        actionError.value = null;
+        pushToast({
+          title: 'Record reloaded',
+          description: `${getCmsRecordDisplayName(options.table, fresh)} synchronized at v${fresh.version}.`,
+          tone: 'success',
+        });
+      }
+    } catch (err) {
+      handleFailure(err, 'Could not reload record', dummyCtx);
+    } finally {
+      isMutating.value = false;
+      if (activeOperation.value?.opId === dummyCtx.opId) {
+        activeOperation.value = null;
+      }
     }
   };
 
   const reloadOnConflict = async () => {
+    if (hasUncertainOutcome.value && uncertainRecordId.value) {
+      await reconcileRecord();
+      return;
+    }
     hasConflict.value = false;
+    hasUncertainOutcome.value = false;
+    uncertainRecordId.value = null;
     actionError.value = null;
     if (options.onReloadRequested) {
       await options.onReloadRequested();
@@ -432,9 +944,17 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
     isSaving,
     isPublishing,
     isMutating,
-    isBusy: computed(() => isSaving.value || isPublishing.value || isMutating.value),
+    isBusy,
+    activeOperation,
+    editorialState,
+    canSaveDraft,
+    canPublish,
+    canDiscardDraft,
+    canRevertLocal,
+    publishableSavedDraft,
     actionError,
     hasConflict,
+    hasUncertainOutcome,
     publishNote,
     gateState,
     validation,
@@ -442,10 +962,12 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
     syncFromRecord,
     saveDraft,
     publishCurrent,
+    revertLocalEdits,
     discardChanges,
     unpublishCurrent,
     archiveCurrent,
     deleteCurrent,
+    reconcileRecord,
     reloadOnConflict,
   };
 }

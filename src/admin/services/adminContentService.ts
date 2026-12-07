@@ -232,6 +232,7 @@ export function classifyCmsError(err: unknown): CmsServiceError {
 
   const obj = typeof err === 'object' && err !== null ? (err as Record<string, unknown>) : {};
   const code = typeof obj.code === 'string' ? obj.code : undefined;
+  const details = typeof obj.details === 'string' ? obj.details : '';
   const rawMessage =
     err instanceof Error
       ? err.message
@@ -239,6 +240,21 @@ export function classifyCmsError(err: unknown): CmsServiceError {
         ? obj.message
         : 'Unexpected database error.';
   const lower = rawMessage.toLowerCase();
+  const lowerDetails = details.toLowerCase();
+
+  if (
+    code === 'NO_OP_PUBLISH' ||
+    lower.includes('no_op_publish') ||
+    lowerDetails.includes('no_op_publish') ||
+    lower.includes('no unpublished content or metadata changes to publish')
+  ) {
+    return new CmsServiceError(
+      'validation',
+      'No unpublished changes to publish.',
+      'NO_OP_PUBLISH',
+      true
+    );
+  }
 
   if (code === '40001' || lower.includes('conflict') || lower.includes('modified by another') || lower.includes('stale')) {
     return new CmsServiceError(
@@ -288,6 +304,73 @@ export function classifyCmsError(err: unknown): CmsServiceError {
   }
 
   return new CmsServiceError('unknown', rawMessage, code, true);
+}
+
+import {
+  extractEntityLabel,
+  formatShortRecordId,
+  stableSerialize,
+} from '@/admin/utils/recordIdentity';
+
+export { extractEntityLabel, formatShortRecordId, stableSerialize };
+
+export function getCmsRecordDisplayName<TData = Record<string, unknown>>(
+  table: D3ContentTable,
+  record: CmsRecord<TData> | null | undefined
+): string {
+  if (!record) return 'No record selected';
+  const payload = (record.draftData ?? record.publishedData) as Record<string, unknown> | null;
+  return (
+    extractEntityLabel(table, payload, {
+      sectionKey: record.sectionKey,
+      routeKey: record.routeKey,
+      kind: record.kind,
+    }) ?? `${table} (${formatShortRecordId(record.id)})`
+  );
+}
+
+/**
+ * Checks whether publishing `record` would produce a real live state or payload change.
+ * Allows legitimate first publications, republications after unpublish/archive,
+ * and content/visibility/ordering/kind metadata changes, while blocking true no-op publishes.
+ */
+export function hasPublishableChanges<TData = Record<string, unknown>>(
+  record: CmsRecord<TData> | null | undefined,
+  override?: {
+    draftData?: TData;
+    isVisible?: boolean;
+    sortOrder?: number | null;
+    kind?: CredentialKind | null;
+  }
+): boolean {
+  if (!record) return false;
+  if (record.status !== 'published' || record.publishedData === null) {
+    return true;
+  }
+
+  const draftData = override?.draftData ?? record.draftData;
+  const draftVisible = override?.isVisible ?? record.isVisible;
+  const draftSortOrder = override?.sortOrder !== undefined ? override.sortOrder : record.sortOrder;
+  const draftKind = override?.kind !== undefined ? override.kind : record.kind;
+
+  if (stableSerialize(draftData) !== stableSerialize(record.publishedData)) {
+    return true;
+  }
+  if (record.publishedIsVisible !== null && draftVisible !== record.publishedIsVisible) {
+    return true;
+  }
+  if (
+    draftSortOrder !== null &&
+    record.publishedSortOrder !== null &&
+    draftSortOrder !== record.publishedSortOrder
+  ) {
+    return true;
+  }
+  if (draftKind !== null && record.publishedKind !== null && draftKind !== record.publishedKind) {
+    return true;
+  }
+
+  return false;
 }
 
 function cloneJsonPayload<T>(value: T): T {
@@ -477,7 +560,16 @@ export async function fetchCmsRecordById<TData = Record<string, unknown>>(
     if (!data) {
       throw new CmsServiceError('validation', 'Requested record could not be found.');
     }
-    return normalizeRow<TData>(table, data as Record<string, unknown>);
+    const normalized = normalizeRow<TData>(table, data as Record<string, unknown>);
+    if (normalized.id !== String(id)) {
+      throw new CmsServiceError(
+        'unknown',
+        `Target verification mismatch on ${table}: expected record ${String(id)}, received ${normalized.id}.`,
+        'TARGET_MISMATCH',
+        true
+      );
+    }
+    return normalized;
   } catch (err) {
     throw classifyCmsError(err);
   }
@@ -640,6 +732,15 @@ export async function publishCmsRecord<TData = Record<string, unknown>>(
 ): Promise<CmsRecord<TData>> {
   try {
     assertAdminMutationsEnabled(options.envOverride);
+
+    if (!hasPublishableChanges(record)) {
+      throw new CmsServiceError(
+        'validation',
+        'No unpublished content or metadata changes to publish.',
+        'NO_OP_PUBLISH',
+        true
+      );
+    }
 
     const validation = validateCmsPayload(table, record.draftData, {
       sectionKey: record.sectionKey,
