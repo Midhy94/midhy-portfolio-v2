@@ -37,6 +37,9 @@
         </div>
       </SelectPortal>
     </SelectRoot>
+    <p v-if="error || hint" class="adm-field__msg" :class="{ 'is-error': Boolean(error) }">
+      {{ error || hint }}
+    </p>
   </div>
 </template>
 
@@ -72,6 +75,8 @@ const props = withDefaults(
     ariaLabel?: string;
     placeholder?: string;
     disabled?: boolean;
+    hint?: string;
+    error?: string;
   }>(),
   {
     id: undefined,
@@ -79,6 +84,8 @@ const props = withDefaults(
     ariaLabel: undefined,
     placeholder: 'Select option',
     disabled: false,
+    hint: undefined,
+    error: undefined,
   }
 );
 
@@ -104,12 +111,24 @@ const selectId = computed(() => props.id || `adm-select-${uid}`);
   color: var(--adm-text);
 }
 
+.adm-field__msg {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--adm-text-muted);
+
+  &.is-error {
+    color: var(--adm-danger-text);
+  }
+}
+
 .adm-select-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--adm-space-2);
-  min-width: 150px;
+  width: 100%;
+  min-width: 0;
   height: 36px;
   padding: 0 11px;
   border-radius: var(--adm-radius-md);

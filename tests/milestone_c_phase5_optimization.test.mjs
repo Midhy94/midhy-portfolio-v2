@@ -100,7 +100,7 @@ test('Phase C.5: production dist chunks respect 500 kB limit and leak zero secre
   const jsFiles = fs.readdirSync(assetsDir).filter((f) => f.endsWith('.js'));
   assert.ok(jsFiles.length >= 6, 'Expected split vendor and route chunks in dist/assets');
 
-  const adminChunkPattern = /^(Admin|admin|useAdmin|useCmsRecordController|releaseGate|vendor-admin-ui)/;
+  const adminChunkPattern = /^(Admin|admin|useAdmin|useCmsRecordController|useUnsavedChanges|releaseGate|vendor-admin-ui)/;
   const html = fs.readFileSync(path.join(ROOT_DIR, 'dist/index.html'), 'utf8');
 
   for (const f of jsFiles) {

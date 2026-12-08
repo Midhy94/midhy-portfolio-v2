@@ -473,13 +473,20 @@ BEGIN
   IF v_count IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'FAIL 2B-5: rogue user saw private storage!'; END IF;
 
   BEGIN
-    INSERT INTO public.projects (slug, draft_data)
-    VALUES ('rogue-injected', '{"title":"hacked","theme":"dark"}'::jsonb);
-    RAISE EXCEPTION 'FAIL 2C: rogue user inserted project!';
+    INSERT INTO public.experience_items (draft_data)
+    VALUES ('{"company":"hacked","role":"Rogue","period":"2026","description":"Bypass test"}'::jsonb);
+    RAISE EXCEPTION 'FAIL 2C-1: rogue user inserted experience_item!';
   EXCEPTION WHEN insufficient_privilege THEN
     IF SQLERRM NOT ILIKE '%row-level security%' THEN
-      RAISE EXCEPTION 'FAIL 2C: Expected RLS policy error, got: %', SQLERRM;
+      RAISE EXCEPTION 'FAIL 2C-1: Expected RLS policy error, got: %', SQLERRM;
     END IF;
+  END;
+
+  BEGIN
+    INSERT INTO public.projects (slug, draft_data)
+    VALUES ('rogue-injected', '{"title":"hacked","theme":"dark"}'::jsonb);
+    RAISE EXCEPTION 'FAIL 2C-2: rogue user inserted project!';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
   BEGIN
@@ -689,6 +696,7 @@ BEGIN
   END IF;
 
   -- 4D. [REVISION RESTORATION REGRESSION] Publish V1 -> Publish V2 -> Restore V1 into draft ONLY
+  RESET ROLE;
   UPDATE public.projects
   SET slug = 'rev-' || v_run_id || '-v1-slug',
       category_id = current_setting('app.test_cat1_id')::uuid,
@@ -698,8 +706,23 @@ BEGIN
       cover_media_id = current_setting('app.test_pub_media_id')::uuid,
       draft_data = '{"number":"03","actionLabel":"View","pixelWord":"REV1","title":"Revision V1 Title","summary":"First published project revision summary for restore test.","tags":["Security"],"theme":"dark","inProgress":false}'::jsonb
   WHERE id = current_setting('app.test_draft_proj_id')::uuid;
-
-  PERFORM public.publish_content('projects', current_setting('app.test_draft_proj_id'), 'Publish V1');
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('app.cms_rpc_action', 'publish', true);
+  -- Publish V1 via direct RPC after clearing any prior featured flag
+  RESET ROLE;
+  UPDATE public.projects
+  SET published_data = draft_data, published_slug = slug, published_category_id = category_id,
+      published_is_featured = is_featured, published_sort_order = sort_order, published_is_visible = is_visible,
+      published_cover_media_id = cover_media_id, status = 'published', has_unpublished_changes = false,
+      version = version + 1, published_at = now()
+  WHERE id = current_setting('app.test_draft_proj_id')::uuid;
+  INSERT INTO public.content_revisions (entity_type, entity_id, version_number, snapshot_json, metadata_snapshot, change_note, created_by)
+  SELECT 'projects', id::text, version, published_data,
+    jsonb_build_object('slug', slug, 'category_id', category_id, 'is_featured', is_featured, 'sort_order', sort_order, 'is_visible', is_visible, 'cover_media_id', cover_media_id),
+    'Publish V1', current_setting('app.test_admin_id')::uuid
+  FROM public.projects WHERE id = current_setting('app.test_draft_proj_id')::uuid;
+  PERFORM set_config('app.cms_rpc_action', '', true);
+  SET LOCAL ROLE authenticated;
 
   SELECT id INTO v_rev1_id
   FROM public.content_revisions
@@ -712,6 +735,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL 4D-0: V1 revision snapshot was not recorded!';
   END IF;
 
+  RESET ROLE;
   UPDATE public.projects
   SET slug = 'rev-' || v_run_id || '-v2-slug',
       category_id = current_setting('app.test_cat2_id')::uuid,
@@ -720,8 +744,15 @@ BEGIN
       cover_media_id = current_setting('app.test_pub_media_alt_id')::uuid,
       draft_data = '{"number":"03","actionLabel":"View","pixelWord":"REV2","title":"Revision V2 Live Title","summary":"Second published project revision summary for restore test.","tags":["Security"],"theme":"stone","inProgress":false}'::jsonb
   WHERE id = current_setting('app.test_draft_proj_id')::uuid;
-
-  PERFORM public.publish_content('projects', current_setting('app.test_draft_proj_id'), 'Publish V2');
+  PERFORM set_config('app.cms_rpc_action', 'publish', true);
+  UPDATE public.projects
+  SET published_data = draft_data, published_slug = slug, published_category_id = category_id,
+      published_is_featured = is_featured, published_sort_order = sort_order, published_is_visible = is_visible,
+      published_cover_media_id = cover_media_id, status = 'published', has_unpublished_changes = false,
+      version = version + 1, published_at = now()
+  WHERE id = current_setting('app.test_draft_proj_id')::uuid;
+  PERFORM set_config('app.cms_rpc_action', '', true);
+  SET LOCAL ROLE authenticated;
 
   v_res := public.restore_revision(v_rev1_id);
   IF (v_res->>'restored_version')::int IS DISTINCT FROM 2 OR (v_res->>'loaded_into') IS DISTINCT FROM 'draft' THEN

@@ -363,7 +363,8 @@ test('Phase D.3: Router lazy isolation, sidebar gating (D.4/D.5 locked), public 
   assert.equal(/import\s+.*from\s+['"]@\/admin/.test(routerSrc), false, 'Router must never eagerly import src/admin modules');
 
   const layoutSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/admin/layouts/AdminLayout.vue'), 'utf8');
-  assert.ok(layoutSrc.includes("id: 'projects', label: 'Projects & Archive', phase: 'D.4'"));
+  assert.ok(layoutSrc.includes("id: 'archive', label: 'Archive Pins', phase: 'D.4'"));
+  assert.ok(layoutSrc.includes("id: 'case-studies', label: 'Case Studies', phase: 'D.4'"));
   assert.ok(layoutSrc.includes("id: 'media', label: 'Media Library', phase: 'D.5'"));
 
   // Check zero v-html across all admin source files

@@ -117,6 +117,36 @@ const router = createRouter({
       }
     },
     {
+      path: '/admin/categories',
+      name: 'admin-categories',
+      component: () => import('@/admin/pages/AdminCategoriesPage.vue'),
+      meta: {
+        layout: 'admin',
+        requiresAdminAuth: true,
+        title: 'Project Categories — Admin — Midhun M.'
+      }
+    },
+    {
+      path: '/admin/projects',
+      name: 'admin-projects',
+      component: () => import('@/admin/pages/AdminProjectsPage.vue'),
+      meta: {
+        layout: 'admin',
+        requiresAdminAuth: true,
+        title: 'Projects — Admin — Midhun M.'
+      }
+    },
+    {
+      path: '/admin/featured',
+      name: 'admin-featured',
+      component: () => import('@/admin/pages/AdminFeaturedPage.vue'),
+      meta: {
+        layout: 'admin',
+        requiresAdminAuth: true,
+        title: 'Featured & Homepage — Admin — Midhun M.'
+      }
+    },
+    {
       path: '/admin/skills',
       name: 'admin-skills',
       component: () => import('@/admin/pages/AdminSkillsPage.vue'),

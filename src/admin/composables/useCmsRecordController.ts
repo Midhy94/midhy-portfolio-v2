@@ -20,8 +20,8 @@ import {
   stableSerialize,
   unpublishCmsRecord,
   type CmsRecord,
+  type CmsTableName,
   type CredentialKind,
-  type D3ContentTable,
   type DiffEntry,
   validateCmsPayload,
 } from '@/admin/services/adminContentService';
@@ -48,7 +48,7 @@ export type CmsOperationKind =
 export interface CmsOperationContext<TData extends Record<string, unknown>> {
   opId: number;
   action: CmsOperationKind;
-  table: D3ContentTable;
+  table: CmsTableName;
   recordId: string;
   recordName: string;
   shortId: string;
@@ -60,11 +60,14 @@ export interface CmsOperationContext<TData extends Record<string, unknown>> {
   visible: boolean;
   sortOrder: number | null;
   kind: CredentialKind | null;
+  slug: string | null;
+  categoryId: string | null;
+  coverMediaId: string | null;
   diffs: DiffEntry[];
 }
 
 export interface UseCmsEditorOptions<TData extends Record<string, unknown>> {
-  table: D3ContentTable;
+  table: CmsTableName;
   selectedRecord: Ref<CmsRecord<TData> | null>;
   onRecordUpdated: (updated: CmsRecord<TData>) => void;
   onRecordDeleted?: (deletedId: string) => void;
@@ -83,6 +86,9 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
   const localVisible = ref(true);
   const localSortOrder = ref<number>(0);
   const localKind = ref<CredentialKind | null>(null);
+  const localSlug = ref<string>('');
+  const localCategoryId = ref<string | null>(null);
+  const localCoverMediaId = ref<string | null>(null);
 
   const baselineSignature = ref('');
   const isSaving = shallowRef(false);
@@ -116,8 +122,24 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
     draft: unknown,
     visible: boolean,
     sortOrder: number,
-    kind: CredentialKind | null
-  ) => stableSerialize({ draft, visible, sortOrder, kind });
+    kind: CredentialKind | null,
+    slug: string | null,
+    categoryId: string | null = null,
+    coverMediaId: string | null = null
+  ) =>
+    stableSerialize({
+      draft,
+      visible,
+      sortOrder,
+      kind,
+      ...(slug !== null ? { slug } : {}),
+      ...(options.table === 'projects' || options.table === 'archive_pins'
+        ? { categoryId: categoryId ?? null }
+        : {}),
+      ...(options.table === 'projects'
+        ? { coverMediaId: coverMediaId ?? null }
+        : {}),
+    });
 
   const syncFromRecord = (record: CmsRecord<TData> | null) => {
     actionError.value = null;
@@ -130,31 +152,46 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
       localVisible.value = true;
       localSortOrder.value = 0;
       localKind.value = null;
-      baselineSignature.value = computeSignature({}, true, 0, null);
+      localSlug.value = '';
+      localCategoryId.value = null;
+      localCoverMediaId.value = null;
+      baselineSignature.value = computeSignature({}, true, 0, null, null, null, null);
       return;
     }
 
     const cloned = cloneJsonPayload(record.draftData);
+    const hasSlug = record.slug !== undefined && record.slug !== null;
     localDraft.value = cloned;
     localVisible.value = record.isVisible;
     localSortOrder.value = record.sortOrder ?? 0;
     localKind.value = record.kind ?? null;
+    localSlug.value = record.slug ?? '';
+    localCategoryId.value = record.categoryId ?? null;
+    localCoverMediaId.value = record.coverMediaId ?? null;
     baselineSignature.value = computeSignature(
       cloned,
       record.isVisible,
       record.sortOrder ?? 0,
-      record.kind ?? null
+      record.kind ?? null,
+      hasSlug ? (record.slug ?? '') : null,
+      record.categoryId ?? null,
+      record.coverMediaId ?? null
     );
   };
 
   const isDirty = computed(() => {
-    if (!options.selectedRecord.value) return false;
+    const rec = options.selectedRecord.value;
+    if (!rec) return false;
+    const hasSlug = rec.slug !== undefined && rec.slug !== null;
     return (
       computeSignature(
         localDraft.value,
         localVisible.value,
         localSortOrder.value,
-        localKind.value
+        localKind.value,
+        hasSlug ? localSlug.value : null,
+        localCategoryId.value,
+        localCoverMediaId.value
       ) !== baselineSignature.value
     );
   });
@@ -187,6 +224,7 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
       sectionKey: rec.sectionKey as PersonalSectionKey | null,
       kind: localKind.value ?? rec.kind,
       routeKey: rec.routeKey,
+      ...(rec.slug !== undefined && rec.slug !== null ? { slug: localSlug.value } : {}),
     });
   });
 
@@ -203,6 +241,15 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
         draftSortOrder: rec.sortOrder !== null ? localSortOrder.value : undefined,
         publishedKind: rec.publishedKind,
         draftKind: localKind.value,
+        ...(rec.slug !== undefined ? { publishedSlug: rec.publishedSlug ?? null, draftSlug: localSlug.value } : {}),
+        ...(options.table === 'projects'
+          ? {
+              publishedCategoryId: rec.publishedCategoryId ?? null,
+              draftCategoryId: localCategoryId.value,
+              publishedCoverMediaId: rec.publishedCoverMediaId ?? null,
+              draftCoverMediaId: localCoverMediaId.value,
+            }
+          : {}),
       }
     );
   });
@@ -287,6 +334,15 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
         draftSortOrder: rec.sortOrder !== null ? rec.sortOrder : undefined,
         publishedKind: rec.publishedKind,
         draftKind: rec.kind,
+        ...(rec.slug !== undefined ? { publishedSlug: rec.publishedSlug ?? null, draftSlug: rec.slug ?? null } : {}),
+        ...(options.table === 'projects'
+          ? {
+              publishedCategoryId: rec.publishedCategoryId ?? null,
+              draftCategoryId: rec.categoryId ?? null,
+              publishedCoverMediaId: rec.publishedCoverMediaId ?? null,
+              draftCoverMediaId: rec.coverMediaId ?? null,
+            }
+          : {}),
       }
     );
 
@@ -305,6 +361,9 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
       visible: localVisible.value,
       sortOrder: rec.sortOrder !== null ? localSortOrder.value : null,
       kind: localKind.value,
+      slug: rec.slug !== undefined && rec.slug !== null ? localSlug.value : null,
+      categoryId: options.table === 'projects' || options.table === 'archive_pins' ? localCategoryId.value : null,
+      coverMediaId: options.table === 'projects' ? localCoverMediaId.value : null,
       diffs: savedDiffs,
     };
   }
@@ -451,6 +510,13 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
       const extra: Record<string, unknown> = {};
       if (ctx.table === 'credential_items' && ctx.kind) {
         extra.kind = ctx.kind;
+      }
+      if (ctx.slug !== null && (ctx.table === 'project_categories' || ctx.table === 'projects' || ctx.table === 'case_studies')) {
+        extra.slug = ctx.slug.trim();
+      }
+      if (ctx.table === 'projects') {
+        extra.category_id = ctx.categoryId ?? null;
+        extra.cover_media_id = ctx.coverMediaId ?? null;
       }
       const updated = await saveCmsDraft(
         ctx.table,
@@ -940,6 +1006,9 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
     localVisible,
     localSortOrder,
     localKind,
+    localSlug,
+    localCategoryId,
+    localCoverMediaId,
     isDirty,
     isSaving,
     isPublishing,

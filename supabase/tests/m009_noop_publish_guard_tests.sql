@@ -326,19 +326,35 @@ BEGIN
   IF (v_res->>'version')::int <> 3 THEN RAISE EXCEPTION 'FAIL M009-META-CRED'; END IF;
 
   -- 4h. project_categories slug metadata change
-  UPDATE public.project_categories SET slug = 'm009-cat-two-renamed' WHERE id = v_cat2_id;
+  PERFORM public.save_draft_guarded(
+    'project_categories', v_cat2_id::text,
+    (SELECT draft_data FROM public.project_categories WHERE id = v_cat2_id),
+    (SELECT version FROM public.project_categories WHERE id = v_cat2_id),
+    (SELECT updated_at FROM public.project_categories WHERE id = v_cat2_id),
+    NULL, NULL, '{"slug":"m009-cat-two-renamed"}'::jsonb
+  );
   v_res := public.publish_content('project_categories', v_cat2_id::text, 'Rename unused cat slug');
   IF (v_res->>'version')::int <> 3 THEN RAISE EXCEPTION 'FAIL M009-META-CAT'; END IF;
 
-  -- 4i. projects cover_media_id + is_home_selected + home_sort_order change (project 2 has no case study or pin)
-  UPDATE public.projects
-  SET cover_media_id = v_media1_id, is_home_selected = true, home_sort_order = 9
-  WHERE id = v_proj2_id;
+  -- 4i. projects cover_media_id + sort_order metadata-only change (Migration 011 routes is_home_selected/home_sort_order through publish_homepage_arrangement_guarded)
+  PERFORM public.save_draft_guarded(
+    'projects', v_proj2_id::text,
+    (SELECT draft_data FROM public.projects WHERE id = v_proj2_id),
+    (SELECT version FROM public.projects WHERE id = v_proj2_id),
+    (SELECT updated_at FROM public.projects WHERE id = v_proj2_id),
+    NULL, NULL, jsonb_build_object('cover_media_id', v_media1_id, 'sort_order', 95)
+  );
   v_res := public.publish_content('projects', v_proj2_id::text, 'Update project metadata only');
   IF (v_res->>'version')::int <> 3 THEN RAISE EXCEPTION 'FAIL M009-META-PROJ'; END IF;
 
   -- 4j. archive_pins media_asset_id + sort_order metadata change
-  UPDATE public.archive_pins SET media_asset_id = v_media2_id, sort_order = 95 WHERE id = v_pin_id;
+  PERFORM public.save_draft_guarded(
+    'archive_pins', v_pin_id::text,
+    (SELECT draft_data FROM public.archive_pins WHERE id = v_pin_id),
+    (SELECT version FROM public.archive_pins WHERE id = v_pin_id),
+    (SELECT updated_at FROM public.archive_pins WHERE id = v_pin_id),
+    95, NULL, jsonb_build_object('media_asset_id', v_media2_id)
+  );
   v_res := public.publish_content('archive_pins', v_pin_id::text, 'Update archive pin metadata');
   IF (v_res->>'version')::int <> 3 THEN RAISE EXCEPTION 'FAIL M009-META-PIN'; END IF;
 

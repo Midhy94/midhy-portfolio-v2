@@ -236,6 +236,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
+  Archive,
   ArrowUpRight,
   Award,
   BookOpen,
@@ -251,7 +252,9 @@ import {
   PanelLeftOpen,
   Settings,
   SlidersHorizontal,
+  Star,
   Sun,
+  Tags,
   UserSquare2,
 } from 'lucide-vue-next';
 import AdminBrandLogo from '@/admin/components/AdminBrandLogo.vue';
@@ -339,7 +342,10 @@ const navGroups: Array<{
   {
     label: 'Work',
     items: [
-      { id: 'projects', label: 'Projects & Archive', phase: 'D.4', icon: FolderKanban },
+      { id: 'categories', label: 'Categories', activeRoute: '/admin/categories', icon: Tags },
+      { id: 'projects', label: 'Projects', activeRoute: '/admin/projects', icon: FolderKanban },
+      { id: 'featured', label: 'Featured & Homepage', activeRoute: '/admin/featured', icon: Star },
+      { id: 'archive', label: 'Archive Pins', phase: 'D.4', icon: Archive },
       { id: 'case-studies', label: 'Case Studies', phase: 'D.4', icon: BookOpen },
     ],
   },

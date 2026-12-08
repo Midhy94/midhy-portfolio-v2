@@ -12,7 +12,6 @@
       <p class="adm-gate-banner__title">{{ gate.bannerTitle }}</p>
       <p class="adm-gate-banner__msg">
         {{ gate.bannerMessage }}
-        <span class="font-mono">({{ gate.requiredMigration }})</span>
       </p>
     </div>
     <AdmBadge tone="warning" mono>Read-Only Gate</AdmBadge>

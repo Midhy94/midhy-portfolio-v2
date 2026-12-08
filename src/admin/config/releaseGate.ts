@@ -69,7 +69,7 @@ export function getAdminMutationGateState(envOverride?: Record<string, unknown>)
     requiredMigration: REQUIRED_HOSTED_MIGRATION_FILE,
     bannerTitle: 'Read-Only Safe Mode (Release Gate Active)',
     bannerMessage:
-      'Editing previews and validation work locally, while hosted draft saves, publishing, reordering, and archiving stay locked until Migration 008 passes SQL verification and VITE_ENABLE_ADMIN_MUTATIONS=true is enabled.',
+      'Read-only safe mode is active. Hosted content mutations remain disabled until controlled functional verification and explicit release approval are completed.',
   };
 }
 

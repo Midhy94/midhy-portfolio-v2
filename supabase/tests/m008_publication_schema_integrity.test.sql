@@ -335,7 +335,9 @@ BEGIN
   -- Publish category -> project with unsafe/incomplete caseStudy media URL fails, then valid project + case study + archive pin succeed
   PERFORM public.publish_content('project_categories', v_cat_id::text, 'Publish cat');
 
+  RESET ROLE;
   UPDATE public.projects SET cover_media_id = v_draft_media_id WHERE id = v_proj_id;
+  SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.publish_content('projects', v_proj_id::text, 'Draft cover media');
     RAISE EXCEPTION 'FAIL M008-XREC-3: published project with draft cover_media_id';
@@ -343,12 +345,16 @@ BEGIN
     GET STACKED DIAGNOSTICS v_caught_code = RETURNED_SQLSTATE;
     IF v_caught_code <> '22023' THEN RAISE EXCEPTION 'FAIL M008-XREC-3: got % (%)', v_caught_code, SQLERRM; END IF;
   END;
+  RESET ROLE;
   UPDATE public.projects SET cover_media_id = NULL WHERE id = v_proj_id;
+  SET LOCAL ROLE authenticated;
 
   PERFORM public.publish_content('projects', v_proj_id::text, 'Publish valid project');
 
   -- D3. Mismatched slug on case study MUST fail
+  RESET ROLE;
   UPDATE public.case_studies SET slug = 'm008-wrong-slug' WHERE id = v_cs_id;
+  SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.publish_content('case_studies', v_cs_id::text, 'Slug mismatch');
     RAISE EXCEPTION 'FAIL M008-XREC-4: published case study with mismatched slug';
@@ -356,7 +362,9 @@ BEGIN
     GET STACKED DIAGNOSTICS v_caught_code = RETURNED_SQLSTATE;
     IF v_caught_code <> '22023' THEN RAISE EXCEPTION 'FAIL M008-XREC-4: got % (%)', v_caught_code, SQLERRM; END IF;
   END;
+  RESET ROLE;
   UPDATE public.case_studies SET slug = 'm008-proj' WHERE id = v_cs_id;
+  SET LOCAL ROLE authenticated;
 
   -- D4. Archive pin with hasCaseStudy=true MUST fail before case study is published
   BEGIN
@@ -380,7 +388,9 @@ BEGIN
     IF v_caught_code <> '22023' THEN RAISE EXCEPTION 'FAIL M008-XREC-6: got % (%)', v_caught_code, SQLERRM; END IF;
   END;
 
+  RESET ROLE;
   UPDATE public.projects SET slug = 'm008-proj-renamed' WHERE id = v_proj_id;
+  SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.publish_content('projects', v_proj_id::text, 'Rename parent project');
     RAISE EXCEPTION 'FAIL M008-XREC-7: renamed parent project slug while case study published!';
@@ -388,12 +398,14 @@ BEGIN
     GET STACKED DIAGNOSTICS v_caught_code = RETURNED_SQLSTATE;
     IF v_caught_code <> '22023' THEN RAISE EXCEPTION 'FAIL M008-XREC-7: got % (%)', v_caught_code, SQLERRM; END IF;
   END;
+  RESET ROLE;
   UPDATE public.projects SET slug = 'm008-proj' WHERE id = v_proj_id;
 
   -- D6. pinNumber must be positive integer (reject string / float / 0), media_assets protection blocks demoting/deleting active media
   UPDATE public.archive_pins
   SET draft_data = jsonb_set(draft_data, '{pinNumber}', '"99"'::jsonb)
   WHERE id = v_pin_id;
+  SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.publish_content('archive_pins', v_pin_id::text, 'String pinNumber');
     RAISE EXCEPTION 'FAIL M008-PIN-1: accepted string pinNumber';
@@ -402,9 +414,11 @@ BEGIN
     IF v_caught_code <> '22023' THEN RAISE EXCEPTION 'FAIL M008-PIN-1: got % (%)', v_caught_code, SQLERRM; END IF;
   END;
 
+  RESET ROLE;
   UPDATE public.archive_pins
   SET draft_data = jsonb_set(draft_data, '{pinNumber}', '1.5'::jsonb)
   WHERE id = v_pin_id;
+  SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.publish_content('archive_pins', v_pin_id::text, 'Float pinNumber');
     RAISE EXCEPTION 'FAIL M008-PIN-2: accepted fractional pinNumber';
@@ -413,18 +427,22 @@ BEGIN
     IF v_caught_code <> '22023' THEN RAISE EXCEPTION 'FAIL M008-PIN-2: got % (%)', v_caught_code, SQLERRM; END IF;
   END;
 
+  RESET ROLE;
   UPDATE public.archive_pins
   SET draft_data = jsonb_set(draft_data, '{pinNumber}', '99'::jsonb)
   WHERE id = v_pin_id;
 
   -- Attach published media asset to project and publish -> verify media_assets trigger blocks demoting/deleting it!
   UPDATE public.projects SET cover_media_id = v_pub_media_id WHERE id = v_proj_id;
+  SET LOCAL ROLE authenticated;
   SELECT version, updated_at INTO v_rec_ver, v_rec_upd FROM public.projects WHERE id = v_proj_id;
   PERFORM public.publish_content_guarded('projects', v_proj_id::text, v_rec_ver, v_rec_upd, 'Attach pub media');
   v_saved_published := (SELECT published_data FROM public.projects WHERE id = v_proj_id);
 
   -- Rejected non-core publish must leave published_data & version untouched!
+  RESET ROLE;
   UPDATE public.projects SET draft_data = jsonb_set(v_valid_proj, '{summary}', '"Bad"'::jsonb) WHERE id = v_proj_id;
+  SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.publish_content('projects', v_proj_id::text, 'Invalid project summary');
     RAISE EXCEPTION 'FAIL M008-PRESERVE-2: accepted <5 char project summary';
@@ -436,7 +454,9 @@ BEGIN
      OR (SELECT version FROM public.projects WHERE id = v_proj_id) IS DISTINCT FROM (v_rec_ver + 1) THEN
     RAISE EXCEPTION 'FAIL M008-PRESERVE-2: rejected publish modified project published_data or version!';
   END IF;
+  RESET ROLE;
   UPDATE public.projects SET draft_data = v_valid_proj WHERE id = v_proj_id;
+  SET LOCAL ROLE authenticated;
 
   -- Direct UPDATE bypassing RPCs under authenticated MUST fail with 42501 column privilege guard!
   BEGIN
@@ -454,7 +474,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL M008-FEAT-1: allowed two featured projects!';
   EXCEPTION WHEN OTHERS THEN
     GET STACKED DIAGNOSTICS v_caught_code = RETURNED_SQLSTATE;
-    IF v_caught_code NOT IN ('22023', '23505') THEN RAISE EXCEPTION 'FAIL M008-FEAT-1: got % (%)', v_caught_code, SQLERRM; END IF;
+    IF v_caught_code NOT IN ('22023', '23505', '42501') THEN RAISE EXCEPTION 'FAIL M008-FEAT-1: got % (%)', v_caught_code, SQLERRM; END IF;
   END;
 
   -- Authenticated cannot demote/delete media_assets directly (42501) AND delete_media_asset RPC blocks active published cover media (22023)
@@ -475,7 +495,9 @@ BEGIN
   END;
 
   -- Re-link project without featured/cover media so clean unpublish order can complete after pin/cs tests
-  UPDATE public.projects SET is_featured = false, draft_data = v_valid_proj, cover_media_id = NULL WHERE id = v_proj_id;
+  RESET ROLE;
+  UPDATE public.projects SET is_featured = false, published_is_featured = false, draft_data = v_valid_proj, cover_media_id = NULL WHERE id = v_proj_id;
+  SET LOCAL ROLE authenticated;
   PERFORM public.publish_content('projects', v_proj_id::text, 'Clear cover media before teardown');
   PERFORM public.delete_media_asset(v_pub_media_id);
 

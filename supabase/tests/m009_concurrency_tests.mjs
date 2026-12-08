@@ -219,7 +219,7 @@ COMMIT;
     await runRacePair({
       name: '6: case_study metadata publish vs projects unpublish (B blocked by cross-record invariant)',
       adminId: ids.adminId,
-      sqlAWithPause: `UPDATE public.case_studies SET draft_data = jsonb_set(draft_data, '{cover,headline}', '"Updated Headline"') WHERE id = '${ids.csId}'; SELECT public.publish_content('case_studies', '${ids.csId}', 'CS cover tweak');`,
+      sqlAWithPause: `SELECT public.save_draft_guarded('case_studies', '${ids.csId}', (SELECT jsonb_set(draft_data, '{cover,headline}', '"Updated Headline"') FROM public.case_studies WHERE id = '${ids.csId}'), (SELECT version FROM public.case_studies WHERE id = '${ids.csId}'), (SELECT updated_at FROM public.case_studies WHERE id = '${ids.csId}')); SELECT public.publish_content('case_studies', '${ids.csId}', 'CS cover tweak');`,
       sqlB: `SELECT public.unpublish_content('projects', '${ids.projId}');`,
       validateResults: (resA, resB) => {
         assert.equal(resA.code, 0, resA.stderr);

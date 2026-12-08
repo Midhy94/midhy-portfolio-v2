@@ -10,7 +10,7 @@
       </div>
     </div>
 
-    <div class="adm-editor-shell__grid">
+    <div class="adm-editor-shell__grid" :class="{ 'has-inspector': Boolean($slots.inspector) }">
       <div class="adm-editor-shell__canvas">
         <slot />
       </div>
@@ -66,9 +66,13 @@ defineProps<{
 
 .adm-editor-shell__grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--adm-space-6);
   align-items: start;
+
+  &.has-inspector {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
 }
 
 .adm-editor-shell__canvas {

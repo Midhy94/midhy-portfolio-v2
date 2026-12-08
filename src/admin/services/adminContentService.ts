@@ -5,14 +5,19 @@ import {
   CREDENTIAL_KINDS,
   PERSONAL_SECTION_DATA_SCHEMAS,
   achievementCredentialDataSchema,
+  archivePinDataSchema,
   capabilityGroupDataSchema,
+  caseStudyDataSchema,
   certificationCredentialDataSchema,
   educationCredentialDataSchema,
   experienceItemDataSchema,
   impactMetricDataSchema,
   languageCredentialDataSchema,
+  projectCategoryDataSchema,
+  projectDataSchema,
   seoMetadataDataSchema,
   siteSettingsDataSchema,
+  slugSchema,
   socialLinkDataSchema,
   toolCategoryDataSchema,
   type PersonalSectionKey,
@@ -33,12 +38,29 @@ export type D3ContentTable =
   | 'seo_metadata'
   | 'social_links';
 
+export type D4ContentTable =
+  | 'project_categories'
+  | 'projects'
+  | 'case_studies'
+  | 'archive_pins';
+
+export type CmsTableName = D3ContentTable | D4ContentTable;
+
+export function isD4ContentTable(table: CmsTableName): table is D4ContentTable {
+  return (
+    table === 'project_categories' ||
+    table === 'projects' ||
+    table === 'case_studies' ||
+    table === 'archive_pins'
+  );
+}
+
 export type CredentialKind = (typeof CREDENTIAL_KINDS)[number];
 export type CmsRecordStatus = 'draft' | 'published' | 'archived';
 
 export interface CmsRecord<TData = Record<string, unknown>> {
   id: string;
-  table: D3ContentTable;
+  table: CmsTableName;
   status: CmsRecordStatus;
   isVisible: boolean;
   publishedIsVisible: boolean | null;
@@ -53,6 +75,22 @@ export interface CmsRecord<TData = Record<string, unknown>> {
   routeKey: string | null;
   kind: CredentialKind | null;
   publishedKind: CredentialKind | null;
+  slug?: string | null;
+  publishedSlug?: string | null;
+  categoryId?: string | null;
+  publishedCategoryId?: string | null;
+  projectId?: string | null;
+  publishedProjectId?: string | null;
+  coverMediaId?: string | null;
+  publishedCoverMediaId?: string | null;
+  mediaAssetId?: string | null;
+  publishedMediaAssetId?: string | null;
+  isFeatured?: boolean;
+  publishedIsFeatured?: boolean | null;
+  isHomeSelected?: boolean;
+  publishedIsHomeSelected?: boolean | null;
+  homeSortOrder?: number | null;
+  publishedHomeSortOrder?: number | null;
   draftData: TData;
   publishedData: TData | null;
 }
@@ -130,7 +168,7 @@ export function hasDraftBucketReference(value: unknown): boolean {
 }
 
 export function resolveValidationSchema(
-  table: D3ContentTable,
+  table: CmsTableName,
   meta?: { sectionKey?: PersonalSectionKey | null; kind?: CredentialKind | null }
 ): z.ZodTypeAny {
   switch (table) {
@@ -169,13 +207,27 @@ export function resolveValidationSchema(
       return seoMetadataDataSchema;
     case 'social_links':
       return socialLinkDataSchema;
+    case 'project_categories':
+      return projectCategoryDataSchema;
+    case 'projects':
+      return projectDataSchema;
+    case 'case_studies':
+      return caseStudyDataSchema;
+    case 'archive_pins':
+      return archivePinDataSchema;
   }
 }
 
 export function validateCmsPayload(
-  table: D3ContentTable,
+  table: CmsTableName,
   draftData: unknown,
-  meta?: { sectionKey?: PersonalSectionKey | null; kind?: CredentialKind | null; routeKey?: string | null }
+  meta?: {
+    sectionKey?: PersonalSectionKey | null;
+    kind?: CredentialKind | null;
+    routeKey?: string | null;
+    slug?: string | null;
+    projectId?: string | null;
+  }
 ): ValidationResult {
   const fieldErrors: Record<string, string> = {};
   const issueList: string[] = [];
@@ -184,6 +236,30 @@ export function validateCmsPayload(
     if (!meta.routeKey || !/^\/[a-z0-9/:_-]*$/i.test(meta.routeKey)) {
       fieldErrors.routeKey = 'Route key must start with / and match an application route.';
       issueList.push(`routeKey: ${fieldErrors.routeKey}`);
+    }
+  }
+
+  if (
+    (table === 'project_categories' || table === 'projects' || table === 'case_studies') &&
+    meta?.slug !== undefined
+  ) {
+    const maxLen = table === 'project_categories' ? 40 : 100;
+    const minLen = table === 'project_categories' ? 1 : 2;
+    const slugVal = (meta.slug ?? '').trim();
+    const slugOk =
+      slugVal.length >= minLen &&
+      slugVal.length <= maxLen &&
+      (table === 'project_categories' ? /^[a-z0-9-]+$/.test(slugVal) : slugSchema.safeParse(slugVal).success);
+    if (!slugOk) {
+      fieldErrors.slug = `Slug must be ${minLen}–${maxLen} lowercase alphanumeric/hyphen characters.`;
+      issueList.push(`slug: ${fieldErrors.slug}`);
+    }
+  }
+
+  if (table === 'case_studies' && meta?.projectId !== undefined) {
+    if (!meta.projectId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(meta.projectId)) {
+      fieldErrors.projectId = 'Case study must be linked to a valid project UUID.';
+      issueList.push(`projectId: ${fieldErrors.projectId}`);
     }
   }
 
@@ -242,6 +318,30 @@ export function classifyCmsError(err: unknown): CmsServiceError {
   const lower = rawMessage.toLowerCase();
   const lowerDetails = details.toLowerCase();
 
+  if (
+    code === 'NO_OP_FEATURED' ||
+    lower.includes('no_op_featured') ||
+    lowerDetails.includes('no_op_featured')
+  ) {
+    return new CmsServiceError(
+      'validation',
+      'This project is already marked as the featured project.',
+      'NO_OP_FEATURED',
+      true
+    );
+  }
+  if (
+    code === 'NO_OP_HOMEPAGE_PUBLICATION' ||
+    lower.includes('no_op_homepage_publication') ||
+    lowerDetails.includes('no_op_homepage_publication')
+  ) {
+    return new CmsServiceError(
+      'validation',
+      'Homepage arrangement is already identical to the live published arrangement.',
+      'NO_OP_HOMEPAGE_PUBLICATION',
+      true
+    );
+  }
   if (
     code === 'NO_OP_PUBLISH' ||
     lower.includes('no_op_publish') ||
@@ -341,6 +441,14 @@ export function hasPublishableChanges<TData = Record<string, unknown>>(
     isVisible?: boolean;
     sortOrder?: number | null;
     kind?: CredentialKind | null;
+    slug?: string | null;
+    categoryId?: string | null;
+    projectId?: string | null;
+    coverMediaId?: string | null;
+    mediaAssetId?: string | null;
+    isFeatured?: boolean;
+    isHomeSelected?: boolean;
+    homeSortOrder?: number | null;
   }
 ): boolean {
   if (!record) return false;
@@ -370,6 +478,91 @@ export function hasPublishableChanges<TData = Record<string, unknown>>(
     return true;
   }
 
+  const draftSlug = override?.slug !== undefined ? override.slug : record.slug;
+  if (draftSlug !== undefined && record.publishedSlug !== undefined && draftSlug !== record.publishedSlug) {
+    return true;
+  }
+  const draftCat = override?.categoryId !== undefined ? override.categoryId : record.categoryId;
+  if (draftCat !== undefined && record.publishedCategoryId !== undefined && draftCat !== record.publishedCategoryId) {
+    return true;
+  }
+  const draftProj = override?.projectId !== undefined ? override.projectId : record.projectId;
+  if (draftProj !== undefined && record.publishedProjectId !== undefined && draftProj !== record.publishedProjectId) {
+    return true;
+  }
+  const draftCover = override?.coverMediaId !== undefined ? override.coverMediaId : record.coverMediaId;
+  if (draftCover !== undefined && record.publishedCoverMediaId !== undefined && draftCover !== record.publishedCoverMediaId) {
+    return true;
+  }
+  const draftMedia = override?.mediaAssetId !== undefined ? override.mediaAssetId : record.mediaAssetId;
+  if (draftMedia !== undefined && record.publishedMediaAssetId !== undefined && draftMedia !== record.publishedMediaAssetId) {
+    return true;
+  }
+  const draftFeatured = override?.isFeatured !== undefined ? override.isFeatured : record.isFeatured;
+  if (draftFeatured !== undefined && record.publishedIsFeatured !== undefined && record.publishedIsFeatured !== null && draftFeatured !== record.publishedIsFeatured) {
+    return true;
+  }
+  const draftHome = override?.isHomeSelected !== undefined ? override.isHomeSelected : record.isHomeSelected;
+  if (draftHome !== undefined && record.publishedIsHomeSelected !== undefined && record.publishedIsHomeSelected !== null && draftHome !== record.publishedIsHomeSelected) {
+    return true;
+  }
+  const draftHomeSort = override?.homeSortOrder !== undefined ? override.homeSortOrder : record.homeSortOrder;
+  if (draftHomeSort !== undefined && record.publishedHomeSortOrder !== undefined && record.publishedHomeSortOrder !== null && draftHomeSort !== record.publishedHomeSortOrder) {
+    return true;
+  }
+
+  return false;
+}
+
+export function hasHomepageMetadataChanges<TData = Record<string, unknown>>(
+  record: CmsRecord<TData>
+): boolean {
+  if (record.publishedData === null) return Boolean(record.isHomeSelected);
+  const homeChanged =
+    record.isHomeSelected !== undefined &&
+    record.publishedIsHomeSelected !== undefined &&
+    record.publishedIsHomeSelected !== null &&
+    record.isHomeSelected !== record.publishedIsHomeSelected;
+  const orderChanged =
+    record.homeSortOrder !== undefined &&
+    record.publishedHomeSortOrder !== undefined &&
+    record.publishedHomeSortOrder !== null &&
+    record.homeSortOrder !== record.publishedHomeSortOrder;
+  return homeChanged || orderChanged;
+}
+
+export function hasUnrelatedNonHomepageChanges<TData = Record<string, unknown>>(
+  record: CmsRecord<TData>
+): boolean {
+  if (record.publishedData === null) return true;
+  if (stableSerialize(record.draftData) !== stableSerialize(record.publishedData)) return true;
+  if (record.publishedIsVisible !== null && record.isVisible !== record.publishedIsVisible) return true;
+  if (record.publishedSortOrder !== null && record.sortOrder !== record.publishedSortOrder) return true;
+  if (record.slug !== undefined && record.publishedSlug !== undefined && record.slug !== record.publishedSlug) {
+    return true;
+  }
+  if (
+    record.categoryId !== undefined &&
+    record.publishedCategoryId !== undefined &&
+    record.categoryId !== record.publishedCategoryId
+  ) {
+    return true;
+  }
+  if (
+    record.coverMediaId !== undefined &&
+    record.publishedCoverMediaId !== undefined &&
+    record.coverMediaId !== record.publishedCoverMediaId
+  ) {
+    return true;
+  }
+  if (
+    record.isFeatured !== undefined &&
+    record.publishedIsFeatured !== undefined &&
+    record.publishedIsFeatured !== null &&
+    record.isFeatured !== record.publishedIsFeatured
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -381,7 +574,7 @@ function cloneJsonPayload<T>(value: T): T {
 }
 
 function normalizeRow<TData = Record<string, unknown>>(
-  table: D3ContentTable,
+  table: CmsTableName,
   row: Record<string, unknown>
 ): CmsRecord<TData> {
   const statusRaw = String(row.status ?? 'draft');
@@ -397,7 +590,7 @@ function normalizeRow<TData = Record<string, unknown>>(
       ? cloneJsonPayload(row.published_data as TData)
       : null;
 
-  return {
+  const base: CmsRecord<TData> = {
     id: String(row.id),
     table,
     status,
@@ -420,6 +613,44 @@ function normalizeRow<TData = Record<string, unknown>>(
     draftData,
     publishedData,
   };
+
+  if (isD4ContentTable(table)) {
+    if ('slug' in row || table !== 'archive_pins') {
+      base.slug = typeof row.slug === 'string' ? row.slug : null;
+      base.publishedSlug = typeof row.published_slug === 'string' ? row.published_slug : null;
+    }
+    if (table === 'projects' || table === 'archive_pins') {
+      base.categoryId = typeof row.category_id === 'string' ? row.category_id : null;
+      base.publishedCategoryId =
+        typeof row.published_category_id === 'string' ? row.published_category_id : null;
+    }
+    if (table === 'case_studies' || table === 'archive_pins') {
+      base.projectId = typeof row.project_id === 'string' ? row.project_id : null;
+      base.publishedProjectId =
+        typeof row.published_project_id === 'string' ? row.published_project_id : null;
+    }
+    if (table === 'projects') {
+      base.coverMediaId = typeof row.cover_media_id === 'string' ? row.cover_media_id : null;
+      base.publishedCoverMediaId =
+        typeof row.published_cover_media_id === 'string' ? row.published_cover_media_id : null;
+      base.isFeatured = Boolean(row.is_featured);
+      base.publishedIsFeatured =
+        typeof row.published_is_featured === 'boolean' ? row.published_is_featured : null;
+      base.isHomeSelected = Boolean(row.is_home_selected);
+      base.publishedIsHomeSelected =
+        typeof row.published_is_home_selected === 'boolean' ? row.published_is_home_selected : null;
+      base.homeSortOrder = typeof row.home_sort_order === 'number' ? row.home_sort_order : null;
+      base.publishedHomeSortOrder =
+        typeof row.published_home_sort_order === 'number' ? row.published_home_sort_order : null;
+    }
+    if (table === 'archive_pins') {
+      base.mediaAssetId = typeof row.media_asset_id === 'string' ? row.media_asset_id : null;
+      base.publishedMediaAssetId =
+        typeof row.published_media_asset_id === 'string' ? row.published_media_asset_id : null;
+    }
+  }
+
+  return base;
 }
 
 function flattenForDiff(
@@ -474,6 +705,16 @@ export function computeRecordDiff(
     draftSortOrder?: number | null;
     publishedKind?: string | null;
     draftKind?: string | null;
+    publishedSlug?: string | null;
+    draftSlug?: string | null;
+    publishedCategoryId?: string | null;
+    draftCategoryId?: string | null;
+    publishedCoverMediaId?: string | null;
+    draftCoverMediaId?: string | null;
+    publishedHomeSelected?: boolean | null;
+    draftHomeSelected?: boolean | null;
+    publishedHomeSortOrder?: number | null;
+    draftHomeSortOrder?: number | null;
   }
 ): DiffEntry[] {
   const beforeFlat = publishedPayload ? flattenForDiff(publishedPayload) : {};
@@ -502,6 +743,38 @@ export function computeRecordDiff(
       beforeFlat['_meta.kind'] = meta.publishedKind ?? '—';
       afterFlat['_meta.kind'] = meta.draftKind ?? '—';
     }
+    if (meta.publishedSlug !== undefined || meta.draftSlug !== undefined) {
+      beforeFlat['_meta.slug'] = meta.publishedSlug ?? '—';
+      afterFlat['_meta.slug'] = meta.draftSlug ?? '—';
+    }
+    if (meta.publishedCategoryId !== undefined || meta.draftCategoryId !== undefined) {
+      beforeFlat['_meta.categoryId'] = meta.publishedCategoryId ?? '—';
+      afterFlat['_meta.categoryId'] = meta.draftCategoryId ?? '—';
+    }
+    if (meta.publishedCoverMediaId !== undefined || meta.draftCoverMediaId !== undefined) {
+      beforeFlat['_meta.coverMediaId'] = meta.publishedCoverMediaId ?? '—';
+      afterFlat['_meta.coverMediaId'] = meta.draftCoverMediaId ?? '—';
+    }
+    if (meta.publishedHomeSelected !== undefined || meta.draftHomeSelected !== undefined) {
+      beforeFlat['_meta.homeSelected'] =
+        meta.publishedHomeSelected === null || meta.publishedHomeSelected === undefined
+          ? '—'
+          : String(meta.publishedHomeSelected);
+      afterFlat['_meta.homeSelected'] =
+        meta.draftHomeSelected === null || meta.draftHomeSelected === undefined
+          ? '—'
+          : String(meta.draftHomeSelected);
+    }
+    if (meta.publishedHomeSortOrder !== undefined || meta.draftHomeSortOrder !== undefined) {
+      beforeFlat['_meta.homeSortOrder'] =
+        meta.publishedHomeSortOrder === null || meta.publishedHomeSortOrder === undefined
+          ? '—'
+          : String(meta.publishedHomeSortOrder);
+      afterFlat['_meta.homeSortOrder'] =
+        meta.draftHomeSortOrder === null || meta.draftHomeSortOrder === undefined
+          ? '—'
+          : String(meta.draftHomeSortOrder);
+    }
   }
 
   const allKeys = Array.from(new Set([...Object.keys(beforeFlat), ...Object.keys(afterFlat)]));
@@ -524,7 +797,7 @@ export function computeRecordDiff(
 }
 
 export async function fetchCmsRecords<TData = Record<string, unknown>>(
-  table: D3ContentTable,
+  table: CmsTableName,
   injectedClient?: SupabaseClient | null
 ): Promise<CmsRecord<TData>[]> {
   try {
@@ -535,6 +808,8 @@ export async function fetchCmsRecords<TData = Record<string, unknown>>(
       query = query.order('id', { ascending: true });
     } else if (table === 'seo_metadata') {
       query = query.order('route_key', { ascending: true });
+    } else if (table === 'case_studies') {
+      query = query.order('created_at', { ascending: true });
     } else {
       query = query.order('sort_order', { ascending: true }).order('created_at', { ascending: true });
     }
@@ -548,7 +823,7 @@ export async function fetchCmsRecords<TData = Record<string, unknown>>(
 }
 
 export async function fetchCmsRecordById<TData = Record<string, unknown>>(
-  table: D3ContentTable,
+  table: CmsTableName,
   id: string | number,
   injectedClient?: SupabaseClient | null
 ): Promise<CmsRecord<TData>> {
@@ -606,7 +881,7 @@ export async function fetchPublishedMediaOptions(
 }
 
 export async function fetchEntityRevisions(
-  entityType: D3ContentTable,
+  entityType: CmsTableName,
   entityId: string | number,
   limit = 12,
   injectedClient?: SupabaseClient | null
@@ -639,13 +914,20 @@ export async function fetchEntityRevisions(
 }
 
 export async function createCmsDraft<TData extends Record<string, unknown>>(
-  table: D3ContentTable,
+  table: CmsTableName,
   input: {
     draftData: TData;
     isVisible?: boolean;
     sortOrder?: number;
     kind?: CredentialKind;
     routeKey?: string;
+    slug?: string;
+    categoryId?: string | null;
+    projectId?: string | null;
+    coverMediaId?: string | null;
+    mediaAssetId?: string | null;
+    isHomeSelected?: boolean;
+    homeSortOrder?: number;
   },
   options: CmsWriteOptions = {}
 ): Promise<CmsRecord<TData>> {
@@ -654,12 +936,43 @@ export async function createCmsDraft<TData extends Record<string, unknown>>(
     const validation = validateCmsPayload(table, input.draftData, {
       kind: input.kind ?? null,
       routeKey: input.routeKey ?? null,
+      slug: input.slug,
+      projectId: input.projectId,
     });
     if (!validation.valid) {
       throw new CmsServiceError('validation', validation.issueList[0] ?? 'Validation failed.');
     }
 
     const client = getClientOrThrow(options.client);
+
+    if (isD4ContentTable(table)) {
+      const extra: Record<string, unknown> = {
+        is_visible: input.isVisible ?? true,
+        ...(input.sortOrder !== undefined ? { sort_order: input.sortOrder } : {}),
+        ...(input.slug !== undefined ? { slug: input.slug } : {}),
+        ...(input.categoryId !== undefined ? { category_id: input.categoryId } : {}),
+        ...(input.projectId !== undefined ? { project_id: input.projectId } : {}),
+        ...(input.coverMediaId !== undefined ? { cover_media_id: input.coverMediaId } : {}),
+        ...(input.mediaAssetId !== undefined ? { media_asset_id: input.mediaAssetId } : {}),
+        ...(input.isHomeSelected !== undefined ? { is_home_selected: input.isHomeSelected } : {}),
+        ...(input.homeSortOrder !== undefined ? { home_sort_order: input.homeSortOrder } : {}),
+      };
+      const { data: createdMeta, error } = await client.rpc('create_content_draft_guarded', {
+        p_table: table,
+        p_draft_data: cloneJsonPayload(input.draftData),
+        p_extra: extra,
+      });
+      if (error) throw error;
+      const createdId =
+        createdMeta && typeof createdMeta === 'object' && 'id' in createdMeta
+          ? String((createdMeta as { id: string }).id)
+          : '';
+      if (!createdId) {
+        throw new CmsServiceError('unknown', `Draft creation on ${table} did not return a record ID.`);
+      }
+      return await fetchCmsRecordById<TData>(table, createdId, client);
+    }
+
     const payload: Record<string, unknown> = {
       is_visible: input.isVisible ?? true,
       draft_data: cloneJsonPayload(input.draftData),
@@ -677,7 +990,7 @@ export async function createCmsDraft<TData extends Record<string, unknown>>(
 }
 
 export async function saveCmsDraft<TData extends Record<string, unknown>>(
-  table: D3ContentTable,
+  table: CmsTableName,
   record: CmsRecord<TData>,
   input: {
     draftData: TData;
@@ -690,6 +1003,13 @@ export async function saveCmsDraft<TData extends Record<string, unknown>>(
   try {
     assertAdminMutationsEnabled(options.envOverride);
 
+    if (table === 'projects' && input.extra && 'is_featured' in input.extra) {
+      throw new CmsServiceError(
+        'validation',
+        'Featured project assignment must use assignFeaturedProjectDraft() so it remains atomic.'
+      );
+    }
+
     const validation = validateCmsPayload(table, input.draftData, {
       sectionKey: record.sectionKey,
       kind:
@@ -700,6 +1020,10 @@ export async function saveCmsDraft<TData extends Record<string, unknown>>(
         input.extra?.route_key && typeof input.extra.route_key === 'string'
           ? input.extra.route_key
           : record.routeKey,
+      slug:
+        input.extra?.slug && typeof input.extra.slug === 'string'
+          ? input.extra.slug
+          : record.slug ?? undefined,
     });
     if (!validation.valid) {
       throw new CmsServiceError('validation', validation.issueList[0] ?? 'Validation failed.');
@@ -724,8 +1048,134 @@ export async function saveCmsDraft<TData extends Record<string, unknown>>(
   }
 }
 
+export interface HomepageArrangementItem {
+  id: string;
+  homeSortOrder: number;
+}
+
+export async function saveHomepageArrangementDraft(
+  items: HomepageArrangementItem[],
+  expectedCurrentDraftIds: string[] | null,
+  expectedVersions: Record<string, { version: number; updated_at: string | null }>,
+  options: CmsWriteOptions = {}
+): Promise<{ changed_count: number; draft_ids: string[] }> {
+  try {
+    assertAdminMutationsEnabled(options.envOverride);
+    const client = getClientOrThrow(options.client);
+    const { data, error } = await client.rpc('save_homepage_arrangement_draft_guarded', {
+      p_items: items.map((item) => ({ id: item.id, home_sort_order: item.homeSortOrder })),
+      p_expected_current_draft_ids: expectedCurrentDraftIds,
+      p_expected_versions: expectedVersions,
+    });
+    if (error) throw error;
+    return (data ?? { changed_count: 0, draft_ids: [] }) as { changed_count: number; draft_ids: string[] };
+  } catch (err) {
+    throw classifyCmsError(err);
+  }
+}
+
+export async function publishHomepageArrangement(
+  items: HomepageArrangementItem[],
+  expectedPublishedIds: string[],
+  expectedVersions: Record<string, { version: number; updated_at: string | null }>,
+  note = '',
+  options: CmsWriteOptions = {}
+): Promise<{ changed_count: number; published_ids: string[] }> {
+  try {
+    assertAdminMutationsEnabled(options.envOverride);
+    const client = getClientOrThrow(options.client);
+    const { data, error } = await client.rpc('publish_homepage_arrangement_guarded', {
+      p_items: items.map((item) => ({ id: item.id, home_sort_order: item.homeSortOrder })),
+      p_expected_published_ids: expectedPublishedIds,
+      p_expected_versions: expectedVersions,
+      p_note: note.trim(),
+    });
+    if (error) throw error;
+    return (data ?? { changed_count: 0, published_ids: [] }) as { changed_count: number; published_ids: string[] };
+  } catch (err) {
+    throw classifyCmsError(err);
+  }
+}
+
+export async function assignFeaturedProjectDraft<TData = Record<string, unknown>>(
+  targetProject: CmsRecord<TData>,
+  expectedCurrentDraftFeatured: Pick<CmsRecord<TData>, 'id' | 'version' | 'updatedAt'> | null,
+  options: CmsWriteOptions = {}
+): Promise<CmsRecord<TData>> {
+  try {
+    assertAdminMutationsEnabled(options.envOverride);
+    if (targetProject.table !== 'projects') {
+      throw new CmsServiceError('validation', 'Featured assignment is only valid for projects.');
+    }
+    if (targetProject.status === 'archived') {
+      throw new CmsServiceError('validation', 'Archived projects cannot be marked as featured.');
+    }
+
+    const client = getClientOrThrow(options.client);
+    const { error } = await client.rpc('assign_featured_project_draft_guarded', {
+      p_target_project_id: String(targetProject.id),
+      p_target_expected_version: targetProject.version,
+      p_target_expected_updated_at: targetProject.updatedAt,
+      p_expected_current_draft_featured_id: expectedCurrentDraftFeatured
+        ? String(expectedCurrentDraftFeatured.id)
+        : null,
+      p_expected_current_draft_featured_version: expectedCurrentDraftFeatured
+        ? expectedCurrentDraftFeatured.version
+        : null,
+      p_expected_current_draft_featured_updated_at: expectedCurrentDraftFeatured
+        ? expectedCurrentDraftFeatured.updatedAt
+        : null,
+    });
+    if (error) throw error;
+    return await fetchCmsRecordById<TData>('projects', targetProject.id, client);
+  } catch (err) {
+    throw classifyCmsError(err);
+  }
+}
+
+export async function publishFeaturedProject<TData = Record<string, unknown>>(
+  newFeaturedProject: CmsRecord<TData>,
+  expectedPublishedFeatured: Pick<CmsRecord<TData>, 'id' | 'version' | 'updatedAt'> | null,
+  note = '',
+  options: CmsWriteOptions = {}
+): Promise<CmsRecord<TData>> {
+  try {
+    assertAdminMutationsEnabled(options.envOverride);
+    if (newFeaturedProject.table !== 'projects') {
+      throw new CmsServiceError('validation', 'Featured publication is only valid for projects.');
+    }
+    if (!newFeaturedProject.isFeatured) {
+      throw new CmsServiceError(
+        'validation',
+        'Assign this project as draft featured before publishing the featured change.'
+      );
+    }
+
+    const client = getClientOrThrow(options.client);
+    const { error } = await client.rpc('publish_featured_project_guarded', {
+      p_new_featured_id: String(newFeaturedProject.id),
+      p_new_expected_version: newFeaturedProject.version,
+      p_new_expected_updated_at: newFeaturedProject.updatedAt,
+      p_expected_published_featured_id: expectedPublishedFeatured
+        ? String(expectedPublishedFeatured.id)
+        : null,
+      p_expected_published_featured_version: expectedPublishedFeatured
+        ? expectedPublishedFeatured.version
+        : null,
+      p_expected_published_featured_updated_at: expectedPublishedFeatured
+        ? expectedPublishedFeatured.updatedAt
+        : null,
+      p_note: note.trim(),
+    });
+    if (error) throw error;
+    return await fetchCmsRecordById<TData>('projects', newFeaturedProject.id, client);
+  } catch (err) {
+    throw classifyCmsError(err);
+  }
+}
+
 export async function publishCmsRecord<TData = Record<string, unknown>>(
-  table: D3ContentTable,
+  table: CmsTableName,
   record: CmsRecord<TData>,
   note = '',
   options: CmsWriteOptions = {}
@@ -746,6 +1196,8 @@ export async function publishCmsRecord<TData = Record<string, unknown>>(
       sectionKey: record.sectionKey,
       kind: record.kind,
       routeKey: record.routeKey,
+      slug: record.slug ?? undefined,
+      projectId: record.projectId ?? undefined,
     });
     if (!validation.valid) {
       throw new CmsServiceError(
@@ -770,7 +1222,7 @@ export async function publishCmsRecord<TData = Record<string, unknown>>(
 }
 
 export async function discardCmsDraft<TData = Record<string, unknown>>(
-  table: D3ContentTable,
+  table: CmsTableName,
   record: CmsRecord<TData>,
   options: CmsWriteOptions = {}
 ): Promise<CmsRecord<TData>> {
@@ -791,7 +1243,7 @@ export async function discardCmsDraft<TData = Record<string, unknown>>(
 }
 
 export async function unpublishCmsRecord<TData = Record<string, unknown>>(
-  table: D3ContentTable,
+  table: CmsTableName,
   record: CmsRecord<TData>,
   options: CmsWriteOptions = {}
 ): Promise<CmsRecord<TData>> {
@@ -812,7 +1264,7 @@ export async function unpublishCmsRecord<TData = Record<string, unknown>>(
 }
 
 export async function archiveCmsRecord<TData = Record<string, unknown>>(
-  table: D3ContentTable,
+  table: CmsTableName,
   record: CmsRecord<TData>,
   note = '',
   options: CmsWriteOptions = {}
@@ -835,7 +1287,7 @@ export async function archiveCmsRecord<TData = Record<string, unknown>>(
 }
 
 export async function deleteCmsRecord<TData = Record<string, unknown>>(
-  table: D3ContentTable,
+  table: CmsTableName,
   record: CmsRecord<TData>,
   options: CmsWriteOptions = {}
 ): Promise<void> {
@@ -855,7 +1307,7 @@ export async function deleteCmsRecord<TData = Record<string, unknown>>(
 }
 
 export async function restoreCmsRevision<TData = Record<string, unknown>>(
-  table: D3ContentTable,
+  table: CmsTableName,
   revisionId: string,
   record: Pick<CmsRecord<TData>, 'id' | 'version' | 'updatedAt'>,
   options: CmsWriteOptions = {}
@@ -876,12 +1328,16 @@ export async function restoreCmsRevision<TData = Record<string, unknown>>(
 }
 
 export async function reorderCmsRecords<TData = Record<string, unknown>>(
-  table: Exclude<D3ContentTable, 'site_settings' | 'seo_metadata'>,
+  table: Exclude<CmsTableName, 'site_settings' | 'seo_metadata' | 'case_studies'>,
   orderedRecords: Array<Pick<CmsRecord<TData>, 'id' | 'version' | 'updatedAt'>>,
-  options: CmsWriteOptions = {}
+  options: CmsWriteOptions & { column?: 'sort_order' | 'home_sort_order' } = {}
 ): Promise<void> {
   try {
     assertAdminMutationsEnabled(options.envOverride);
+    const column = options.column ?? 'sort_order';
+    if (column === 'home_sort_order' && table !== 'projects') {
+      throw new CmsServiceError('validation', 'home_sort_order reordering is only valid for projects.');
+    }
     const client = getClientOrThrow(options.client);
     const orderedIds = orderedRecords.map((rec) => String(rec.id));
     const expectedVersions = Object.fromEntries(
@@ -894,7 +1350,7 @@ export async function reorderCmsRecords<TData = Record<string, unknown>>(
       p_table: table,
       p_ids: orderedIds,
       p_expected_versions: expectedVersions,
-      p_column: 'sort_order',
+      p_column: column,
     });
     if (error) throw error;
   } catch (err) {

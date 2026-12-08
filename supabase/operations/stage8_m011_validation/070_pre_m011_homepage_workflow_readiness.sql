@@ -1,0 +1,184 @@
+-- ============================================================================
+-- STAGE 8 — QUERY 070: MIGRATION 011 PREFLIGHT & FULL-ROW BASELINE FINGERPRINTS
+-- ============================================================================
+-- Strictly READ-ONLY. Do NOT execute on hosted Supabase without operator approval.
+-- Supplemental mandatory checks:
+--   - Query 023 (post-seed permission verification)
+--   - Query 055 (post-seed content integrity verification)
+-- ============================================================================
+
+WITH view_counts AS (
+  SELECT
+    (SELECT count(*) FROM public.v_published_site_settings)::integer AS c_site_settings,
+    (SELECT count(*) FROM public.v_published_social_links)::integer AS c_social_links,
+    (SELECT count(*) FROM public.v_published_seo_metadata)::integer AS c_seo_metadata,
+    (SELECT count(*) FROM public.v_published_personal_sections)::integer AS c_personal_sections,
+    (SELECT count(*) FROM public.v_published_impact_metrics)::integer AS c_impact_metrics,
+    (SELECT count(*) FROM public.v_published_experience_items)::integer AS c_experience_items,
+    (SELECT count(*) FROM public.v_published_capability_groups)::integer AS c_capability_groups,
+    (SELECT count(*) FROM public.v_published_tool_categories)::integer AS c_tool_categories,
+    (SELECT count(*) FROM public.v_published_credential_items)::integer AS c_credential_items,
+    (SELECT count(*) FROM public.v_published_project_categories)::integer AS c_project_categories,
+    (SELECT count(*) FROM public.v_published_projects)::integer AS c_projects,
+    (SELECT count(*) FROM public.v_published_case_studies)::integer AS c_case_studies,
+    (SELECT count(*) FROM public.v_published_archive_pins)::integer AS c_archive_pins,
+    (SELECT count(*) FROM public.v_published_active_resume)::integer AS c_active_resume
+),
+known_retired_fixture_specs(expected_media_id, expected_bucket, expected_path, expected_scope, expected_resume_id) AS (
+  VALUES
+    (
+      '1bf81f32-e2af-400f-b16c-811d80ca7a98'::uuid,
+      'portfolio-resumes'::text,
+      'sec_api_test/disposable_1796500830184_b86eab/active-resume.pdf'::text,
+      'resume'::text,
+      '12914d5a-9518-4d34-b76c-c41b55bb8e5b'::uuid
+    ),
+    (
+      'd823955b-f7ec-40f4-93d2-b91246d63755'::uuid,
+      'portfolio-resumes'::text,
+      'sec_api_test/disposable_1796500836184_a963df/active-resume.pdf'::text,
+      'resume'::text,
+      '1cfa9ac5-e815-4772-964e-1346c81cefe0'::uuid
+    )
+),
+qualified_known_retired_fixtures AS (
+  SELECT ma.id AS media_id
+  FROM public.media_assets ma
+  JOIN known_retired_fixture_specs spec
+    ON ma.id = spec.expected_media_id
+   AND ma.bucket_name = spec.expected_bucket
+   AND ma.object_path = spec.expected_path
+   AND ma.visibility_scope = spec.expected_scope
+  JOIN public.resume_documents rd
+    ON rd.media_asset_id = ma.id
+   AND rd.id = spec.expected_resume_id
+   AND rd.is_active = false
+  WHERE NOT EXISTS (
+      SELECT 1 FROM public.resume_documents rd_other
+      WHERE rd_other.media_asset_id = ma.id
+        AND rd_other.id IS DISTINCT FROM rd.id
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM storage.objects so
+      WHERE so.bucket_id = ma.bucket_name
+        AND so.name = ma.object_path
+    )
+    AND NOT public.is_media_asset_protected(ma.id)
+),
+fp AS (
+  SELECT
+    encode(digest(convert_to(COALESCE((
+      SELECT string_agg(tbl || ':' || row_id || ':' || row_json::text, '|' ORDER BY tbl, row_id)
+      FROM (
+        SELECT 'site_settings' AS tbl, id::text AS row_id, to_jsonb(t) AS row_json FROM public.site_settings t
+        UNION ALL SELECT 'social_links', id::text, to_jsonb(t) FROM public.social_links t
+        UNION ALL SELECT 'seo_metadata', id::text, to_jsonb(t) FROM public.seo_metadata t
+        UNION ALL SELECT 'personal_sections', id::text, to_jsonb(t) FROM public.personal_sections t
+        UNION ALL SELECT 'impact_metrics', id::text, to_jsonb(t) FROM public.impact_metrics t
+        UNION ALL SELECT 'experience_items', id::text, to_jsonb(t) FROM public.experience_items t
+        UNION ALL SELECT 'capability_groups', id::text, to_jsonb(t) FROM public.capability_groups t
+        UNION ALL SELECT 'tool_categories', id::text, to_jsonb(t) FROM public.tool_categories t
+        UNION ALL SELECT 'credential_items', id::text, to_jsonb(t) FROM public.credential_items t
+        UNION ALL SELECT 'project_categories', id::text, to_jsonb(t) FROM public.project_categories t
+        UNION ALL SELECT 'projects', id::text, to_jsonb(t) FROM public.projects t
+        UNION ALL SELECT 'case_studies', id::text, to_jsonb(t) FROM public.case_studies t
+        UNION ALL SELECT 'archive_pins', id::text, to_jsonb(t) FROM public.archive_pins t
+      ) all_cms
+    ), ''), 'UTF8'), 'sha256'), 'hex') AS fp_all_13_content_tables,
+
+    encode(digest(convert_to(COALESCE((
+      SELECT string_agg(id::text || ':' || to_jsonb(ma)::text, '|' ORDER BY id::text)
+      FROM public.media_assets ma
+    ), ''), 'UTF8'), 'sha256'), 'hex') AS fp_media_assets,
+
+    encode(digest(convert_to(COALESCE((
+      SELECT string_agg(id::text || ':' || to_jsonb(rd)::text, '|' ORDER BY id::text)
+      FROM public.resume_documents rd
+    ), ''), 'UTF8'), 'sha256'), 'hex') AS fp_resume_documents,
+
+    encode(digest(convert_to(COALESCE((
+      SELECT string_agg(id::text || ':' || to_jsonb(cr)::text, '|' ORDER BY id::text)
+      FROM public.content_revisions cr
+    ), ''), 'UTF8'), 'sha256'), 'hex') AS fp_content_revisions,
+
+    encode(digest(convert_to(COALESCE((
+      SELECT string_agg(id::text || ':' || to_jsonb(al)::text, '|' ORDER BY id::text)
+      FROM public.admin_audit_logs al
+      WHERE al.entity_type IS DISTINCT FROM 'admin_session'
+        AND al.action NOT IN ('login', 'logout', 'mfa_verify')
+    ), ''), 'UTF8'), 'sha256'), 'hex') AS fp_non_session_audits,
+
+    encode(digest(convert_to(COALESCE((
+      SELECT string_agg(bucket_id || '/' || name || ':' || to_jsonb(so)::text, '|' ORDER BY bucket_id, name)
+      FROM storage.objects so
+      WHERE bucket_id IN ('portfolio-media-published', 'portfolio-media-drafts', 'portfolio-resumes', 'portfolio-resumes-drafts')
+    ), ''), 'UTF8'), 'sha256'), 'hex') AS fp_storage_objects,
+
+    encode(digest(convert_to(COALESCE((
+      SELECT string_agg(
+        id::text || ':' || COALESCE(slug,'') || ':' || COALESCE(published_slug,'') || ':' ||
+        COALESCE(category_id::text,'') || ':' || COALESCE(published_category_id::text,'') || ':' ||
+        is_featured::text || ':' || published_is_featured::text || ':' ||
+        is_home_selected::text || ':' || published_is_home_selected::text || ':' ||
+        home_sort_order::text || ':' || published_home_sort_order::text,
+        '|' ORDER BY id::text
+      )
+      FROM public.projects
+    ), ''), 'UTF8'), 'sha256'), 'hex') AS fp_featured_and_home_state
+),
+checks AS (
+  SELECT
+    (vc.c_site_settings + vc.c_social_links + vc.c_seo_metadata + vc.c_personal_sections +
+     vc.c_impact_metrics + vc.c_experience_items + vc.c_capability_groups + vc.c_tool_categories +
+     vc.c_credential_items + vc.c_project_categories + vc.c_projects + vc.c_case_studies +
+     vc.c_archive_pins + vc.c_active_resume) AS total_published_rows,
+    (vc.c_site_settings = 1 AND vc.c_social_links = 3 AND vc.c_seo_metadata = 6 AND
+     vc.c_personal_sections = 11 AND vc.c_impact_metrics = 3 AND vc.c_experience_items = 4 AND
+     vc.c_capability_groups = 4 AND vc.c_tool_categories = 4 AND vc.c_credential_items = 15 AND
+     vc.c_project_categories = 5 AND vc.c_projects = 9 AND vc.c_case_studies = 9 AND
+     vc.c_archive_pins = 22 AND vc.c_active_resume = 1) AS exact_14_views_97_ok,
+    (
+      (SELECT count(*) FROM public.site_settings WHERE has_unpublished_changes OR status <> 'published') +
+      (SELECT count(*) FROM public.social_links WHERE has_unpublished_changes OR status <> 'published') +
+      (SELECT count(*) FROM public.seo_metadata WHERE has_unpublished_changes OR status <> 'published') +
+      (SELECT count(*) FROM public.personal_sections WHERE has_unpublished_changes OR status <> 'published') +
+      (SELECT count(*) FROM public.impact_metrics WHERE has_unpublished_changes OR status <> 'published') +
+      (SELECT count(*) FROM public.experience_items WHERE has_unpublished_changes OR status <> 'published') +
+      (SELECT count(*) FROM public.capability_groups WHERE has_unpublished_changes OR status <> 'published') +
+      (SELECT count(*) FROM public.tool_categories WHERE has_unpublished_changes OR status <> 'published') +
+      (SELECT count(*) FROM public.credential_items WHERE has_unpublished_changes OR status <> 'published') +
+      (SELECT count(*) FROM public.project_categories WHERE has_unpublished_changes OR status <> 'published') +
+      (SELECT count(*) FROM public.projects WHERE has_unpublished_changes OR status <> 'published') +
+      (SELECT count(*) FROM public.case_studies WHERE has_unpublished_changes OR status <> 'published') +
+      (SELECT count(*) FROM public.archive_pins WHERE has_unpublished_changes OR status <> 'published')
+    ) = 0 AS zero_dirty_or_unpublished,
+    (SELECT count(*) = 1 AND bool_and(id = '285d1cf6-101d-5d8a-a1c9-1a3f66d2d5e7'::uuid AND published_slug = 'payment-platform') FROM public.projects WHERE published_is_featured = true AND status = 'published') AS exact_featured_ok,
+    (SELECT string_agg(id::text || ':' || published_home_sort_order, ',' ORDER BY published_home_sort_order) = '285d1cf6-101d-5d8a-a1c9-1a3f66d2d5e7:1,f295ca1e-c67d-5798-9076-8a49ad9c02e6:2,2ff32228-c6bb-5842-b028-8140a1441df6:3,a9199c8c-76ef-5c73-bc13-d574a97e818b:4' FROM public.projects WHERE published_is_home_selected = true AND status = 'published') AS exact_home_4_ok,
+    (SELECT count(*) FROM public.media_assets ma WHERE (ma.object_path ILIKE '%sec_api_test%' OR ma.object_path ILIKE '%disposable_%') AND ma.id NOT IN (SELECT media_id FROM qualified_known_retired_fixtures)) = 0 AS zero_unexpected_fixtures,
+    (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity) = 18 AS rls_18_tables_ok,
+    to_regprocedure('public.assign_featured_project_draft_guarded(uuid,integer,timestamp with time zone,uuid,integer,timestamp with time zone)') IS NOT NULL
+      AND to_regprocedure('public.publish_featured_project_guarded(uuid,integer,timestamp with time zone,uuid,integer,timestamp with time zone,text)') IS NOT NULL
+      AND NOT has_column_privilege('authenticated', 'public.projects', 'is_featured', 'UPDATE')
+      AND NOT has_column_privilege('authenticated', 'public.projects', 'is_home_selected', 'UPDATE')
+      AND NOT has_column_privilege('authenticated', 'public.projects', 'home_sort_order', 'UPDATE') AS m010_prerequisites_ok,
+    to_regprocedure('public.save_homepage_arrangement_draft_guarded(jsonb,jsonb,jsonb)') IS NULL
+      AND to_regprocedure('public.publish_homepage_arrangement_guarded(jsonb,jsonb,jsonb,jsonb,text)') IS NULL
+      AND to_regprocedure('public.save_homepage_arrangement_draft_guarded(jsonb,uuid[],jsonb)') IS NULL
+      AND to_regprocedure('public.publish_homepage_arrangement_guarded(jsonb,uuid[],jsonb,text)') IS NULL AS pre_011_state_ok
+  FROM view_counts vc
+)
+SELECT
+  c.*,
+  fp.*,
+  encode(digest(convert_to(
+    fp.fp_all_13_content_tables || '|' || fp.fp_media_assets || '|' || fp.fp_resume_documents || '|' ||
+    fp.fp_content_revisions || '|' || fp.fp_non_session_audits || '|' || fp.fp_storage_objects || '|' || fp.fp_featured_and_home_state,
+    'UTF8'), 'sha256'), 'hex') AS fp_combined_state,
+  CASE
+    WHEN c.exact_14_views_97_ok AND c.zero_dirty_or_unpublished AND c.exact_featured_ok AND c.exact_home_4_ok
+      AND c.zero_unexpected_fixtures AND c.rls_18_tables_ok
+      AND c.m010_prerequisites_ok AND c.pre_011_state_ok
+    THEN 'READY_FOR_STAGE8_M011_MIGRATION'
+    ELSE 'BLOCKED_INSPECT_STATE'
+  END AS preflight_verdict
+FROM checks c, fp;
