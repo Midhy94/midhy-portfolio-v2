@@ -133,6 +133,8 @@ rpc_checks AS (
       AND to_regprocedure('public.publish_content(text,text,text)') IS NOT NULL
       AND to_regprocedure('public.save_homepage_arrangement_draft_guarded(jsonb,uuid[],jsonb)') IS NULL
       AND to_regprocedure('public.publish_homepage_arrangement_guarded(jsonb,uuid[],jsonb,text)') IS NULL
+      AND (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+           AND proname IN ('save_homepage_arrangement_draft_guarded', 'publish_homepage_arrangement_guarded', 'publish_content')) = 3
       AS m011_signatures_exact_ok,
     (
       SELECT count(*) = 3
@@ -146,15 +148,16 @@ rpc_checks AS (
           to_regprocedure('public.publish_content(text,text,text)')
         )
         AND p.prosecdef = true
-        AND array_to_string(p.proconfig, ',') LIKE '%search_path=public, auth%'
+        AND p.proconfig = ARRAY['search_path=public, auth']
         AND own.rolname IN ('postgres', 'supabase_admin')
         AND pg_get_functiondef(p.oid) LIKE '%is_admin_mfa()%'
         AND NOT EXISTS (
           SELECT 1
           FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
           LEFT JOIN pg_roles r ON r.oid = a.grantee
-          WHERE (a.grantee = 0 OR r.rolname IN ('anon', 'public'))
-            AND a.privilege_type = 'EXECUTE'
+          WHERE a.privilege_type = 'EXECUTE'
+            AND (a.grantee = 0 OR a.grantee <> p.proowner
+                 AND (r.rolname IS DISTINCT FROM 'authenticated' OR a.is_grantable))
         )
         AND EXISTS (
           SELECT 1
@@ -167,9 +170,9 @@ rpc_checks AS (
     NOT has_function_privilege('anon', 'public.save_homepage_arrangement_draft_guarded(jsonb,jsonb,jsonb)', 'EXECUTE')
       AND NOT has_function_privilege('anon', 'public.publish_homepage_arrangement_guarded(jsonb,jsonb,jsonb,jsonb,text)', 'EXECUTE')
       AND NOT has_function_privilege('anon', 'public.publish_content(text,text,text)', 'EXECUTE')
-      AND NOT has_function_privilege('public', 'public.save_homepage_arrangement_draft_guarded(jsonb,jsonb,jsonb)', 'EXECUTE')
-      AND NOT has_function_privilege('public', 'public.publish_homepage_arrangement_guarded(jsonb,jsonb,jsonb,jsonb,text)', 'EXECUTE')
-      AND NOT has_function_privilege('public', 'public.publish_content(text,text,text)', 'EXECUTE')
+      AND NOT has_function_privilege('service_role', 'public.save_homepage_arrangement_draft_guarded(jsonb,jsonb,jsonb)', 'EXECUTE')
+      AND NOT has_function_privilege('service_role', 'public.publish_homepage_arrangement_guarded(jsonb,jsonb,jsonb,jsonb,text)', 'EXECUTE')
+      AND NOT has_function_privilege('service_role', 'public.publish_content(text,text,text)', 'EXECUTE')
       AS anon_public_blocked_rpcs,
     has_function_privilege('authenticated', 'public.save_homepage_arrangement_draft_guarded(jsonb,jsonb,jsonb)', 'EXECUTE')
       AND has_function_privilege('authenticated', 'public.publish_homepage_arrangement_guarded(jsonb,jsonb,jsonb,jsonb,text)', 'EXECUTE')
@@ -183,7 +186,7 @@ acl_checks AS (
   SELECT
     NOT EXISTS (
       SELECT 1
-      FROM (VALUES ('authenticated'), ('anon'), ('public')) AS r(rolname)
+      FROM (VALUES ('authenticated'), ('anon')) AS r(rolname)
       CROSS JOIN (VALUES ('project_categories'), ('projects'), ('case_studies'), ('archive_pins')) AS t(tbl)
       CROSS JOIN (VALUES ('INSERT'), ('UPDATE'), ('DELETE')) AS p(priv)
       WHERE has_table_privilege(r.rolname, 'public.' || t.tbl, p.priv)
@@ -193,7 +196,7 @@ acl_checks AS (
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
       JOIN pg_attribute a ON a.attrelid = c.oid
-      CROSS JOIN (VALUES ('authenticated'), ('anon'), ('public')) AS r(rolname)
+      CROSS JOIN (VALUES ('authenticated'), ('anon')) AS r(rolname)
       WHERE n.nspname = 'public'
         AND c.relname IN ('project_categories', 'projects', 'case_studies', 'archive_pins')
         AND a.attnum > 0
@@ -203,6 +206,32 @@ acl_checks AS (
           OR has_column_privilege(r.rolname, 'public.' || c.relname, a.attname, 'UPDATE')
         )
     ) AS d4_table_and_column_dml_revoked,
+    NOT EXISTS (
+      SELECT 1 FROM pg_class c
+      LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+      CROSS JOIN LATERAL (
+        SELECT * FROM aclexplode(c.relacl)
+        UNION ALL SELECT * FROM aclexplode(a.attacl)
+      ) acl
+      WHERE c.relnamespace = 'public'::regnamespace AND acl.grantee = 0
+        AND acl.privilege_type IN ('INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER')
+    ) AS public_write_acl_absent,
+    has_schema_privilege('service_role', 'public', 'USAGE')
+      AND NOT has_schema_privilege('service_role', 'public', 'CREATE')
+      AND NOT has_any_column_privilege('service_role', 'public.admin_users', 'SELECT')
+      AND (SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace
+           AND c.relkind = 'r' AND has_table_privilege('service_role', c.oid, 'SELECT')) = 17
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_class c
+        WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r','p','v','m')
+          AND (has_table_privilege('service_role', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+               OR has_any_column_privilege('service_role', c.oid, 'INSERT,UPDATE,REFERENCES'))
+      ) AS service_role_read_only,
+    (SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'v'
+      AND starts_with(c.relname, 'v_published_')
+      AND has_table_privilege('anon', c.oid, 'SELECT')
+      AND has_table_privilege('authenticated', c.oid, 'SELECT')
+      AND has_table_privilege('service_role', c.oid, 'SELECT')) = 14 AS published_view_acl_ok,
     has_table_privilege('authenticated', 'public.projects', 'SELECT')
       AND has_table_privilege('authenticated', 'public.project_categories', 'SELECT')
       AND has_table_privilege('authenticated', 'public.case_studies', 'SELECT')
@@ -219,7 +248,11 @@ state_checks AS (
      vc.c_capability_groups = 4 AND vc.c_tool_categories = 4 AND vc.c_credential_items = 15 AND
      vc.c_project_categories = 5 AND vc.c_projects = 9 AND vc.c_case_studies = 9 AND
      vc.c_archive_pins = 22 AND vc.c_active_resume = 1) AS exact_14_views_97_ok,
-    (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity) = 18 AS rls_18_tables_ok,
+    (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity
+      AND c.relname IN ('admin_users','media_assets','resume_documents','site_settings','social_links',
+        'seo_metadata','personal_sections','impact_metrics','experience_items','capability_groups','tool_categories',
+        'credential_items','project_categories','projects','case_studies','archive_pins','content_revisions','admin_audit_logs')
+    ) = 18 AS rls_18_tables_ok,
     (SELECT count(*) = 1 AND bool_and(id = '285d1cf6-101d-5d8a-a1c9-1a3f66d2d5e7'::uuid AND published_slug = 'payment-platform') FROM public.projects WHERE published_is_featured = true AND status = 'published') AS exact_featured_ok,
     (SELECT string_agg(id::text || ':' || published_home_sort_order, ',' ORDER BY published_home_sort_order) = '285d1cf6-101d-5d8a-a1c9-1a3f66d2d5e7:1,f295ca1e-c67d-5798-9076-8a49ad9c02e6:2,2ff32228-c6bb-5842-b028-8140a1441df6:3,a9199c8c-76ef-5c73-bc13-d574a97e818b:4' FROM public.projects WHERE published_is_home_selected = true AND status = 'published') AS exact_home_4_ok,
     (SELECT count(*) FROM public.media_assets ma WHERE (ma.object_path ILIKE '%sec_api_test%' OR ma.object_path ILIKE '%disposable_%') AND ma.id NOT IN (SELECT media_id FROM qualified_known_retired_fixtures)) = 0 AS zero_unexpected_fixtures
@@ -235,6 +268,7 @@ SELECT
   CASE
     WHEN rc.m011_signatures_exact_ok AND rc.m011_secdef_owner_catalog_acl_ok
       AND rc.anon_public_blocked_rpcs AND rc.auth_exec_rpcs_ok AND rc.publish_content_guards_ok
+      AND ac.public_write_acl_absent AND ac.service_role_read_only AND ac.published_view_acl_ok
       AND ac.d4_table_and_column_dml_revoked AND ac.d4_select_preserved AND ac.protected_fields_and_views_ok
       AND sc.exact_14_views_97_ok AND sc.rls_18_tables_ok
       AND sc.exact_featured_ok AND sc.exact_home_4_ok AND sc.zero_unexpected_fixtures

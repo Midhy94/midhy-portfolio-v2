@@ -397,7 +397,7 @@ export function classifyCmsError(err: unknown): CmsServiceError {
   if (lower.includes('fetch') || lower.includes('network') || lower.includes('timed out') || lower.includes('abort')) {
     return new CmsServiceError(
       'network',
-      'Network interruption while reaching Supabase. No partial changes were committed; retry safely.',
+      'The request outcome is unknown. Reload the current records before trying again.',
       code ?? 'NETWORK',
       true
     );
@@ -1053,9 +1053,16 @@ export interface HomepageArrangementItem {
   homeSortOrder: number;
 }
 
+function serializeHomepageArrangement(items: HomepageArrangementItem[]) {
+  if (!Array.isArray(items)) {
+    throw new CmsServiceError('validation', 'A complete homepage arrangement is required.');
+  }
+  return items.map(({ id, homeSortOrder }) => ({ id, home_sort_order: homeSortOrder }));
+}
+
 export async function saveHomepageArrangementDraft(
   items: HomepageArrangementItem[],
-  expectedCurrentDraftIds: string[] | null,
+  expectedCurrentDraft: HomepageArrangementItem[],
   expectedVersions: Record<string, { version: number; updated_at: string | null }>,
   options: CmsWriteOptions = {}
 ): Promise<{ changed_count: number; draft_ids: string[] }> {
@@ -1063,8 +1070,8 @@ export async function saveHomepageArrangementDraft(
     assertAdminMutationsEnabled(options.envOverride);
     const client = getClientOrThrow(options.client);
     const { data, error } = await client.rpc('save_homepage_arrangement_draft_guarded', {
-      p_items: items.map((item) => ({ id: item.id, home_sort_order: item.homeSortOrder })),
-      p_expected_current_draft_ids: expectedCurrentDraftIds,
+      p_items: serializeHomepageArrangement(items),
+      p_expected_current_draft: serializeHomepageArrangement(expectedCurrentDraft),
       p_expected_versions: expectedVersions,
     });
     if (error) throw error;
@@ -1076,7 +1083,8 @@ export async function saveHomepageArrangementDraft(
 
 export async function publishHomepageArrangement(
   items: HomepageArrangementItem[],
-  expectedPublishedIds: string[],
+  expectedSavedDraft: HomepageArrangementItem[],
+  expectedPublished: HomepageArrangementItem[],
   expectedVersions: Record<string, { version: number; updated_at: string | null }>,
   note = '',
   options: CmsWriteOptions = {}
@@ -1085,8 +1093,9 @@ export async function publishHomepageArrangement(
     assertAdminMutationsEnabled(options.envOverride);
     const client = getClientOrThrow(options.client);
     const { data, error } = await client.rpc('publish_homepage_arrangement_guarded', {
-      p_items: items.map((item) => ({ id: item.id, home_sort_order: item.homeSortOrder })),
-      p_expected_published_ids: expectedPublishedIds,
+      p_items: serializeHomepageArrangement(items),
+      p_expected_saved_draft: serializeHomepageArrangement(expectedSavedDraft),
+      p_expected_published: serializeHomepageArrangement(expectedPublished),
       p_expected_versions: expectedVersions,
       p_note: note.trim(),
     });

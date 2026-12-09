@@ -31,6 +31,8 @@ DECLARE
   v_fp_before TEXT;
   v_fp_after TEXT;
   v_proj RECORD;
+  v_before_rows JSONB;
+  v_before_unrelated JSONB;
 BEGIN
   INSERT INTO auth.users (id, email) VALUES
     (v_admin, 'admin-m011@example.com'),
@@ -56,14 +58,14 @@ BEGIN
   DELETE FROM public.case_studies;
   DELETE FROM public.projects;
 
-  INSERT INTO public.projects (id, slug, published_slug, is_featured, published_is_featured, is_home_selected, published_is_home_selected, home_sort_order, published_home_sort_order, sort_order, published_sort_order, is_visible, published_is_visible, status, has_unpublished_changes, version, draft_data, published_data, published_at)
+  INSERT INTO public.projects (id, slug, published_slug, is_featured, published_is_featured, is_home_selected, published_is_home_selected, home_sort_order, published_home_sort_order, sort_order, published_sort_order, is_visible, published_is_visible, status, has_unpublished_changes, version, draft_data, published_data, published_at, updated_at)
   VALUES
-    (v_p1, 'p1', 'p1', true, true, true, true, 1, 1, 10, 10, true, true, 'published', false, 1, '{"title":"P1 Live","number":"01","actionLabel":"Go","pixelWord":"P1","summary":"Summary one.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, '{"title":"P1 Live","number":"01","actionLabel":"Go","pixelWord":"P1","summary":"Summary one.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, now()),
-    (v_p2, 'p2', 'p2', false, false, true, true, 2, 2, 20, 20, true, true, 'published', false, 1, '{"title":"P2 Live","number":"02","actionLabel":"Go","pixelWord":"P2","summary":"Summary two.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, '{"title":"P2 Live","number":"02","actionLabel":"Go","pixelWord":"P2","summary":"Summary two.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, now()),
-    (v_p3, 'p3', 'p3', false, false, true, true, 3, 3, 30, 30, true, true, 'published', false, 1, '{"title":"P3 Live","number":"03","actionLabel":"Go","pixelWord":"P3","summary":"Summary three.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, '{"title":"P3 Live","number":"03","actionLabel":"Go","pixelWord":"P3","summary":"Summary three.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, now()),
-    (v_p4, 'p4', 'p4', false, false, true, true, 4, 4, 40, 40, true, true, 'published', false, 1, '{"title":"P4 Live","number":"04","actionLabel":"Go","pixelWord":"P4","summary":"Summary four.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, '{"title":"P4 Live","number":"04","actionLabel":"Go","pixelWord":"P4","summary":"Summary four.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, now()),
-    (v_p5, 'p5', 'p5', false, false, false, false, 0, 0, 50, 50, true, true, 'published', false, 1, '{"title":"P5 Live","number":"05","actionLabel":"Go","pixelWord":"P5","summary":"Summary five.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, '{"title":"P5 Live","number":"05","actionLabel":"Go","pixelWord":"P5","summary":"Summary five.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, now()),
-    (v_p6, 'p6', NULL, false, false, false, false, 0, 0, 60, 0, true, false, 'draft', true, 1, '{"title":"P6 Draft","number":"06","actionLabel":"Go","pixelWord":"P6","summary":"Summary six.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, NULL, NULL);
+    (v_p1, 'p1', 'p1', true, true, true, true, 1, 1, 10, 10, true, true, 'published', false, 1, '{"title":"P1 Live","number":"01","actionLabel":"Go","pixelWord":"P1","summary":"Summary one.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, '{"title":"P1 Live","number":"01","actionLabel":"Go","pixelWord":"P1","summary":"Summary one.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, now(), now() - interval '1 day'),
+    (v_p2, 'p2', 'p2', false, false, true, true, 2, 2, 20, 20, true, true, 'published', false, 1, '{"title":"P2 Live","number":"02","actionLabel":"Go","pixelWord":"P2","summary":"Summary two.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, '{"title":"P2 Live","number":"02","actionLabel":"Go","pixelWord":"P2","summary":"Summary two.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, now(), now() - interval '1 day'),
+    (v_p3, 'p3', 'p3', false, false, true, true, 3, 3, 30, 30, true, true, 'published', false, 1, '{"title":"P3 Live","number":"03","actionLabel":"Go","pixelWord":"P3","summary":"Summary three.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, '{"title":"P3 Live","number":"03","actionLabel":"Go","pixelWord":"P3","summary":"Summary three.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, now(), now() - interval '1 day'),
+    (v_p4, 'p4', 'p4', false, false, true, true, 4, 4, 40, 40, true, true, 'published', false, 1, '{"title":"P4 Live","number":"04","actionLabel":"Go","pixelWord":"P4","summary":"Summary four.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, '{"title":"P4 Live","number":"04","actionLabel":"Go","pixelWord":"P4","summary":"Summary four.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, now(), now() - interval '1 day'),
+    (v_p5, 'p5', 'p5', false, false, false, false, 0, 0, 50, 50, true, true, 'published', false, 1, '{"title":"P5 Live","number":"05","actionLabel":"Go","pixelWord":"P5","summary":"Summary five.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, '{"title":"P5 Live","number":"05","actionLabel":"Go","pixelWord":"P5","summary":"Summary five.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, now(), now() - interval '1 day'),
+    (v_p6, 'p6', NULL, false, false, false, false, 0, 0, 60, 0, true, false, 'draft', true, 1, '{"title":"P6 Draft","number":"06","actionLabel":"Go","pixelWord":"P6","summary":"Summary six.","tags":["UX"],"theme":"dark","inProgress":false}'::jsonb, NULL, NULL, now() - interval '1 day');
 
   v_exp_arr := jsonb_build_array(
     jsonb_build_object('id', v_p1::text, 'home_sort_order', 1),
@@ -197,6 +199,8 @@ BEGIN
   SELECT count(*) INTO v_aud_before FROM public.admin_audit_logs;
   SELECT version, updated_at, published_at INTO v_ver_before, v_upd_before, v_pub_at_before FROM public.projects WHERE id = v_p1;
 
+  SELECT jsonb_agg(to_jsonb(p) ORDER BY id) INTO v_before_rows FROM public.projects p;
+
   BEGIN
     PERFORM public.publish_homepage_arrangement_guarded(v_exp_arr, v_exp_arr, v_exp_arr, v_tokens, 'noop');
     RAISE EXCEPTION 'Expected NO_OP_HOMEPAGE_PUBLICATION';
@@ -210,6 +214,10 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM public.content_revisions) <> v_rev_before OR (SELECT count(*) FROM public.admin_audit_logs) <> v_aud_before THEN
     RAISE EXCEPTION 'No-op created revision or audit row';
+  END IF;
+
+  IF (SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM public.projects p) IS DISTINCT FROM v_before_rows THEN
+    RAISE EXCEPTION 'No-op changed project row state';
   END IF;
 
   -- 5. Draft save preserves publication version, published_at, published_data, creates 0 revisions, 1 audit/changed row
@@ -238,6 +246,16 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM public.admin_audit_logs) <> v_aud_before + 5 THEN
     RAISE EXCEPTION 'Expected exactly 5 update_draft audit rows (no duplicates)';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.projects p
+    JOIN jsonb_array_elements(v_before_rows) AS old_row ON old_row->>'id' = p.id::text
+    WHERE to_jsonb(p) - ARRAY['is_home_selected','home_sort_order','has_unpublished_changes','updated_at','updated_by']
+      IS DISTINCT FROM old_row - ARRAY['is_home_selected','home_sort_order','has_unpublished_changes','updated_at','updated_by']
+      OR (p.id <> v_p6 AND p.updated_at <= (old_row->>'updated_at')::timestamptz)
+  ) THEN
+    RAISE EXCEPTION 'Draft save changed unrelated state or failed to advance the timestamp';
   END IF;
 
   -- 6. Rejects stale ordering metadata on identical UUIDs (40001)
@@ -288,15 +306,15 @@ BEGIN
   END;
 
   -- 9. Valid published project with unrelated draft homeShowcase is allowed, and draft_data is preserved without silent publish
-  PERFORM set_config('app.cms_rpc_action', 'save_draft', true);
-  UPDATE public.projects
-  SET draft_data = jsonb_set(draft_data, '{homeShowcase}', '{"title":"Draft Showcase Only"}'::jsonb),
-      has_unpublished_changes = true
-  WHERE id = v_p5;
-  PERFORM set_config('app.cms_rpc_action', '', true);
+  SELECT * INTO v_proj FROM public.projects WHERE id = v_p5;
+  PERFORM public.save_draft_guarded('projects', v_p5::text,
+    jsonb_set(v_proj.draft_data, '{homeShowcase}', '{"title":"Draft Showcase Only"}'::jsonb),
+    v_proj.version, v_proj.updated_at);
 
   SELECT jsonb_object_agg(id::text, jsonb_build_object('version', version, 'updated_at', updated_at))
   INTO v_tokens FROM public.projects;
+
+  SELECT jsonb_agg(to_jsonb(p) - ARRAY['published_is_home_selected','published_home_sort_order','version','published_at','updated_at','updated_by','has_unpublished_changes'] ORDER BY id) INTO v_before_unrelated FROM public.projects p;
 
   v_res := public.publish_homepage_arrangement_guarded(
     jsonb_build_array(
@@ -330,6 +348,10 @@ BEGIN
     RAISE EXCEPTION 'Revision snapshot/metadata mismatch on p5';
   END IF;
 
+  IF (SELECT jsonb_agg(to_jsonb(p) - ARRAY['published_is_home_selected','published_home_sort_order','version','published_at','updated_at','updated_by','has_unpublished_changes'] ORDER BY id) FROM public.projects p) IS DISTINCT FROM v_before_unrelated THEN
+    RAISE EXCEPTION 'Homepage publication changed unrelated project columns';
+  END IF;
+
   -- 10. Ordinary first-time project creation and first publication remains compatible
   v_res := public.create_content_draft_guarded(
     'projects',
@@ -343,7 +365,77 @@ BEGIN
     RAISE EXCEPTION 'First-time project publication failed';
   END IF;
 
-  -- 11. Negative full-row fingerprint test: mutating previously omitted field (updated_by) MUST change hash
+  -- Clear the saved and published arrangement explicitly, then check the empty no-op.
+  SELECT jsonb_agg(jsonb_build_object('id', id::text, 'home_sort_order', home_sort_order) ORDER BY home_sort_order)
+  INTO v_exp_arr FROM public.projects WHERE status <> 'archived' AND is_home_selected;
+  SELECT jsonb_object_agg(id::text, jsonb_build_object('version', version, 'updated_at', updated_at))
+  INTO v_tokens FROM public.projects;
+  PERFORM public.save_homepage_arrangement_draft_guarded('[]', v_exp_arr, v_tokens);
+  SELECT jsonb_object_agg(id::text, jsonb_build_object('version', version, 'updated_at', updated_at))
+  INTO v_tokens FROM public.projects;
+  PERFORM public.publish_homepage_arrangement_guarded('[]', '[]', v_exp_arr, v_tokens, 'clear arrangement');
+
+  BEGIN
+    PERFORM public.publish_homepage_arrangement_guarded('[]', '[]', '[]', '{}', 'empty no-op');
+    RAISE EXCEPTION 'Expected empty homepage no-op';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    IF SQLERRM NOT LIKE '%NO_OP_HOMEPAGE_PUBLICATION%' THEN RAISE; END IF;
+  END;
+
+  -- Older rows can have tied zero orders. Read them back faithfully and repair them with an explicit draft save.
+  RESET ROLE;
+  UPDATE public.projects SET is_home_selected = true, home_sort_order = 0 WHERE id IN (v_p1, v_p2);
+  SET LOCAL ROLE authenticated;
+  v_exp_arr := jsonb_build_array(
+    jsonb_build_object('id', v_p1::text, 'home_sort_order', 0),
+    jsonb_build_object('id', v_p2::text, 'home_sort_order', 0)
+  );
+  SELECT jsonb_object_agg(id::text, jsonb_build_object('version', version, 'updated_at', updated_at))
+  INTO v_tokens FROM public.projects;
+  PERFORM public.save_homepage_arrangement_draft_guarded('[]', v_exp_arr, v_tokens);
+
+  -- Draft-only projects can be saved in the draft arrangement and cannot go live through it.
+  v_exp_arr := jsonb_build_array(jsonb_build_object('id', v_p6::text, 'home_sort_order', 1));
+  PERFORM public.save_homepage_arrangement_draft_guarded(v_exp_arr, '[]', v_tokens);
+  SELECT jsonb_object_agg(id::text, jsonb_build_object('version', version, 'updated_at', updated_at))
+  INTO v_tokens FROM public.projects;
+  BEGIN
+    PERFORM public.publish_homepage_arrangement_guarded(v_exp_arr, v_exp_arr, '[]', v_tokens, 'draft-only');
+    RAISE EXCEPTION 'Expected draft-only homepage publication rejection';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    IF SQLERRM NOT LIKE '%must be published in Projects Manager%' THEN RAISE; END IF;
+  END;
+
+  PERFORM public.save_homepage_arrangement_draft_guarded('[]', v_exp_arr, v_tokens);
+  SELECT * INTO v_proj FROM public.projects WHERE id = v_p6;
+  PERFORM public.archive_content_guarded('projects', v_p6::text, v_proj.version, v_proj.updated_at);
+  BEGIN
+    PERFORM public.save_homepage_arrangement_draft_guarded(v_exp_arr, '[]', v_tokens);
+    RAISE EXCEPTION 'Expected archived assignment rejection';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    IF SQLERRM NOT LIKE 'Archived project%' THEN RAISE; END IF;
+  END;
+
+  SELECT * INTO v_proj FROM public.projects WHERE id = v_p7;
+  PERFORM public.save_draft_guarded('projects', v_p7::text, v_proj.draft_data,
+    v_proj.version, v_proj.updated_at, NULL, false);
+  SELECT * INTO v_proj FROM public.projects WHERE id = v_p7;
+  PERFORM public.publish_content_guarded('projects', v_p7::text, v_proj.version, v_proj.updated_at, 'hide project');
+  SELECT jsonb_object_agg(id::text, jsonb_build_object('version', version, 'updated_at', updated_at))
+  INTO v_tokens FROM public.projects;
+  v_exp_arr := jsonb_build_array(jsonb_build_object('id', v_p7::text, 'home_sort_order', 1));
+  PERFORM public.save_homepage_arrangement_draft_guarded(v_exp_arr, '[]', v_tokens);
+  SELECT jsonb_object_agg(id::text, jsonb_build_object('version', version, 'updated_at', updated_at))
+  INTO v_tokens FROM public.projects;
+  BEGIN
+    PERFORM public.publish_homepage_arrangement_guarded(v_exp_arr, v_exp_arr, '[]', v_tokens, 'hidden');
+    RAISE EXCEPTION 'Expected hidden homepage publication rejection';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    IF SQLERRM NOT LIKE 'Hidden project%' THEN RAISE; END IF;
+  END;
+
+  -- 11. Inspect the protected fixture and fingerprint as the local verifier.
+  RESET ROLE;
   SELECT encode(digest(convert_to(COALESCE((SELECT string_agg(id::text || ':' || to_jsonb(t)::text, '|' ORDER BY id::text) FROM public.projects t), ''), 'UTF8'), 'sha256'), 'hex')
   INTO v_fp_before;
   PERFORM set_config('app.cms_rpc_action', 'save_draft', true);

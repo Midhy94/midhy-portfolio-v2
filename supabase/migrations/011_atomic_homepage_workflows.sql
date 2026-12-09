@@ -142,7 +142,7 @@ BEGIN
     v_seen_orders := array_append(v_seen_orders, v_order);
   END LOOP;
 
-  -- Validate p_expected_current_draft strictly
+  -- Snapshot stored orders verbatim so an explicit draft save can repair legacy ties or zero orders.
   FOR v_elem IN SELECT value FROM jsonb_array_elements(p_expected_current_draft) LOOP
     IF jsonb_typeof(v_elem) <> 'object' THEN
       RAISE EXCEPTION 'Each expected draft item must be a JSON object' USING ERRCODE = '22023';
@@ -163,22 +163,16 @@ BEGIN
     EXCEPTION WHEN OTHERS THEN
       RAISE EXCEPTION 'Invalid project UUID in p_expected_current_draft: %', COALESCE(v_elem->>'id', '<null>') USING ERRCODE = '22023';
     END;
-    IF jsonb_typeof(v_elem->'home_sort_order') <> 'number' OR (v_elem->>'home_sort_order') !~ '^[0-9]+$' THEN
-      RAISE EXCEPTION 'Expected home_sort_order must be a positive integer for project %', v_id USING ERRCODE = '22023';
+    IF jsonb_typeof(v_elem->'home_sort_order') <> 'number' OR (v_elem->>'home_sort_order') !~ '^-?[0-9]+$' THEN
+      RAISE EXCEPTION 'Expected home_sort_order must be an integer for project %', v_id USING ERRCODE = '22023';
     END IF;
     BEGIN
       v_order := (v_elem->>'home_sort_order')::integer;
     EXCEPTION WHEN OTHERS THEN
       RAISE EXCEPTION 'Invalid expected home_sort_order for project %', v_id USING ERRCODE = '22023';
     END;
-    IF v_order IS NULL OR v_order < 1 THEN
-      RAISE EXCEPTION 'Expected home_sort_order must be >= 1 for project %', v_id USING ERRCODE = '22023';
-    END IF;
     IF v_id = ANY(v_exp_ids) THEN
       RAISE EXCEPTION 'Duplicate project UUID in p_expected_current_draft: %', v_id USING ERRCODE = '22023';
-    END IF;
-    IF v_order = ANY(v_exp_orders) THEN
-      RAISE EXCEPTION 'Duplicate home_sort_order (%) in p_expected_current_draft', v_order USING ERRCODE = '22023';
     END IF;
 
     v_exp_ids := array_append(v_exp_ids, v_id);
@@ -458,22 +452,16 @@ BEGIN
     EXCEPTION WHEN OTHERS THEN
       RAISE EXCEPTION 'Invalid project UUID in p_expected_saved_draft: %', COALESCE(v_elem->>'id', '<null>') USING ERRCODE = '22023';
     END;
-    IF jsonb_typeof(v_elem->'home_sort_order') <> 'number' OR (v_elem->>'home_sort_order') !~ '^[0-9]+$' THEN
-      RAISE EXCEPTION 'Expected saved draft home_sort_order must be a positive integer for project %', v_id USING ERRCODE = '22023';
+    IF jsonb_typeof(v_elem->'home_sort_order') <> 'number' OR (v_elem->>'home_sort_order') !~ '^-?[0-9]+$' THEN
+      RAISE EXCEPTION 'Expected saved draft home_sort_order must be an integer for project %', v_id USING ERRCODE = '22023';
     END IF;
     BEGIN
       v_order := (v_elem->>'home_sort_order')::integer;
     EXCEPTION WHEN OTHERS THEN
       RAISE EXCEPTION 'Invalid expected saved draft home_sort_order for project %', v_id USING ERRCODE = '22023';
     END;
-    IF v_order IS NULL OR v_order < 1 THEN
-      RAISE EXCEPTION 'Expected saved draft home_sort_order must be >= 1 for project %', v_id USING ERRCODE = '22023';
-    END IF;
     IF v_id = ANY(v_exp_draft_ids) THEN
       RAISE EXCEPTION 'Duplicate project UUID in p_expected_saved_draft: %', v_id USING ERRCODE = '22023';
-    END IF;
-    IF v_order = ANY(v_exp_draft_orders) THEN
-      RAISE EXCEPTION 'Duplicate home_sort_order (%) in p_expected_saved_draft', v_order USING ERRCODE = '22023';
     END IF;
 
     v_exp_draft_ids := array_append(v_exp_draft_ids, v_id);
@@ -501,22 +489,16 @@ BEGIN
     EXCEPTION WHEN OTHERS THEN
       RAISE EXCEPTION 'Invalid project UUID in p_expected_published: %', COALESCE(v_elem->>'id', '<null>') USING ERRCODE = '22023';
     END;
-    IF jsonb_typeof(v_elem->'home_sort_order') <> 'number' OR (v_elem->>'home_sort_order') !~ '^[0-9]+$' THEN
-      RAISE EXCEPTION 'Expected published home_sort_order must be a positive integer for project %', v_id USING ERRCODE = '22023';
+    IF jsonb_typeof(v_elem->'home_sort_order') <> 'number' OR (v_elem->>'home_sort_order') !~ '^-?[0-9]+$' THEN
+      RAISE EXCEPTION 'Expected published home_sort_order must be an integer for project %', v_id USING ERRCODE = '22023';
     END IF;
     BEGIN
       v_order := (v_elem->>'home_sort_order')::integer;
     EXCEPTION WHEN OTHERS THEN
       RAISE EXCEPTION 'Invalid expected published home_sort_order for project %', v_id USING ERRCODE = '22023';
     END;
-    IF v_order IS NULL OR v_order < 1 THEN
-      RAISE EXCEPTION 'Expected published home_sort_order must be >= 1 for project %', v_id USING ERRCODE = '22023';
-    END IF;
     IF v_id = ANY(v_exp_pub_ids) THEN
       RAISE EXCEPTION 'Duplicate project UUID in p_expected_published: %', v_id USING ERRCODE = '22023';
-    END IF;
-    IF v_order = ANY(v_exp_pub_orders) THEN
-      RAISE EXCEPTION 'Duplicate home_sort_order (%) in p_expected_published', v_order USING ERRCODE = '22023';
     END IF;
 
     v_exp_pub_ids := array_append(v_exp_pub_ids, v_id);
@@ -793,7 +775,8 @@ BEGIN
     IF v_proj.id IS NOT NULL AND (
       (v_proj.status = 'published' AND v_proj.published_data IS NOT NULL AND (
         v_proj.is_home_selected IS DISTINCT FROM v_proj.published_is_home_selected
-        OR v_proj.home_sort_order IS DISTINCT FROM v_proj.published_home_sort_order
+        -- An order change affects the live arrangement only when selection is on.
+        OR (v_proj.is_home_selected AND v_proj.home_sort_order IS DISTINCT FROM v_proj.published_home_sort_order)
       ))
       OR ((v_proj.status <> 'published' OR v_proj.published_data IS NULL) AND v_proj.is_home_selected IS TRUE)
     ) THEN

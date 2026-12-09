@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import esbuild from 'esbuild';
+import { parse } from '@vue/compiler-sfc';
 
 const ROOT_DIR = process.cwd();
 
@@ -51,6 +52,27 @@ async function loadD44Harness(options = {}) {
     export { setMockClient, contentService, releaseGate };
   `
   );
+
+  if (options.withPage) {
+    const filename = path.join(ROOT_DIR, 'src/admin/pages/AdminFeaturedPage.vue');
+    const { descriptor } = parse(fs.readFileSync(filename, 'utf8'), { filename });
+    const script = descriptor.scriptSetup.content
+      .replace(/import [^\n]+ from ['"][^'"]+\.vue['"];\n/g, '')
+      .replace("import { useRouter } from 'vue-router';", 'const useRouter = () => ({ push() {} });')
+      .replace(/^import .*useAdminToast.*$/m, 'const useAdminToast = () => ({ pushToast() {} });')
+      .replace(/^import .*useConfirmDialog.*$/m, 'const useConfirmDialog = () => ({ confirm: (...args) => confirmHandler(...args) });')
+      .replace(/^import .*useUnsavedChanges.*$/m, 'const useUnsavedChanges = () => {};')
+      .replace(/onMounted\(\(\) => \{\s*void loadAll\(false\);\s*\}\);/, '');
+    fs.appendFileSync(entryFile, `
+      ${script}
+      let confirmHandler = async () => false;
+      export const page = {
+        loadAll, projects, actionError, conflictDetected, isMutating,
+        handleToggleHomeSelected, handlePublishHomepageArrangement,
+        setConfirm(handler) { confirmHandler = handler; },
+      };
+    `);
+  }
 
   const outfile = path.join(tmpDir, 'bundle.mjs');
   await esbuild.build({
@@ -465,43 +487,60 @@ test('8. Atomic homepage service entry points enforce release gate, argument con
   const { mod, cleanup } = await loadD44Harness({ gateEnabled: true });
   try {
     const rpcCalls = [];
+    const previous = [{ id: PROJ_1, homeSortOrder: 5 }, { id: PROJ_2, homeSortOrder: 15 }];
+    const saved = [{ id: PROJ_2, homeSortOrder: 7 }, { id: PROJ_1, homeSortOrder: 19 }];
+    const tokens = { [PROJ_1]: { version: 2, updated_at: '2026-01-02T00:00:00.123456Z' } };
     mod.setMockClient({
       async rpc(fnName, params) {
         rpcCalls.push({ fnName, params });
         if (fnName === 'publish_homepage_arrangement_guarded' && params.p_note === 'noop') {
           return { data: null, error: { code: '22023', details: 'code=NO_OP_HOMEPAGE_PUBLICATION', message: 'No-op' } };
         }
+        if (params.p_note === 'stale') return { error: { code: '40001', message: 'Arrangement changed' } };
+        if (params.p_note === 'network') throw new TypeError('Failed to fetch');
         return { data: { changed_count: 2, published_ids: [PROJ_2, PROJ_1], draft_ids: [PROJ_2, PROJ_1] }, error: null };
       },
     });
 
-    const draftRes = await mod.contentService.saveHomepageArrangementDraft(
-      [{ id: PROJ_2, homeSortOrder: 1 }, { id: PROJ_1, homeSortOrder: 2 }],
-      [PROJ_1, PROJ_2],
-      { [PROJ_1]: { version: 2, updated_at: '2026-01-02T00:00:00Z' }, [PROJ_2]: { version: 3, updated_at: '2026-01-03T00:00:00Z' } }
-    );
+    const serialized = (items) => items.map(({ id, homeSortOrder }) => ({ id, home_sort_order: homeSortOrder }));
+    const draftRes = await mod.contentService.saveHomepageArrangementDraft(saved, previous, tokens);
     assert.equal(draftRes.changed_count, 2);
-    assert.equal(rpcCalls[0].fnName, 'save_homepage_arrangement_draft_guarded');
-    assert.deepEqual(rpcCalls[0].params.p_items, [{ id: PROJ_2, home_sort_order: 1 }, { id: PROJ_1, home_sort_order: 2 }]);
+    assert.deepEqual(rpcCalls[0], {
+      fnName: 'save_homepage_arrangement_draft_guarded',
+      params: {
+        p_items: serialized(saved),
+        p_expected_current_draft: serialized(previous),
+        p_expected_versions: tokens,
+      },
+    });
 
-    const pubRes = await mod.contentService.publishHomepageArrangement(
-      [{ id: PROJ_2, homeSortOrder: 1 }, { id: PROJ_1, homeSortOrder: 2 }],
-      [PROJ_1, PROJ_2],
-      { [PROJ_1]: { version: 2, updated_at: '2026-01-02T00:00:00Z' }, [PROJ_2]: { version: 3, updated_at: '2026-01-03T00:00:00Z' } },
-      'Atomic update'
-    );
+    const pubRes = await mod.contentService.publishHomepageArrangement(saved, saved, previous, tokens, 'Atomic update');
     assert.equal(pubRes.changed_count, 2);
-    assert.equal(rpcCalls[1].fnName, 'publish_homepage_arrangement_guarded');
+    assert.deepEqual(rpcCalls[1], {
+      fnName: 'publish_homepage_arrangement_guarded',
+      params: {
+        p_items: serialized(saved),
+        p_expected_saved_draft: serialized(saved),
+        p_expected_published: serialized(previous),
+        p_expected_versions: tokens,
+        p_note: 'Atomic update',
+      },
+    });
 
-    await assert.rejects(
-      () => mod.contentService.publishHomepageArrangement(
-        [{ id: PROJ_1, homeSortOrder: 1 }],
-        [PROJ_1],
-        { [PROJ_1]: { version: 2, updated_at: '2026-01-02T00:00:00Z' } },
-        'noop'
-      ),
-      (err) => err.code === 'NO_OP_HOMEPAGE_PUBLICATION'
-    );
+    for (const [note, category] of [['noop', 'no-op'], ['stale', 'conflict'], ['network', 'network']]) {
+      const before = rpcCalls.length;
+      await assert.rejects(
+        () => mod.contentService.publishHomepageArrangement([], [], [], {}, note),
+        (err) => note === 'noop' ? err.code === 'NO_OP_HOMEPAGE_PUBLICATION' : err.category === category
+      );
+      assert.equal(rpcCalls.length, before + 1);
+      assert.deepEqual(rpcCalls.at(-1).params.p_expected_saved_draft, []);
+      assert.deepEqual(rpcCalls.at(-1).params.p_expected_published, []);
+    }
+    const before = rpcCalls.length;
+    await assert.rejects(() => mod.contentService.saveHomepageArrangementDraft([], null, {}));
+    await assert.rejects(() => mod.contentService.publishHomepageArrangement([], undefined, [], {}));
+    assert.equal(rpcCalls.length, before);
   } finally {
     cleanup();
   }
@@ -513,10 +552,73 @@ test('8. Atomic homepage service entry points enforce release gate, argument con
       (err) => err.code === 'RELEASE_GATE_LOCKED'
     );
     await assert.rejects(
-      () => locked.mod.contentService.publishHomepageArrangement([], [], {}, ''),
+      () => locked.mod.contentService.publishHomepageArrangement([], [], [], {}, ''),
       (err) => err.code === 'RELEASE_GATE_LOCKED'
     );
   } finally {
     locked.cleanup();
+  }
+});
+
+
+test('Homepage page saves explicitly, captures one publication, and reconciles stale or uncertain responses', async () => {
+  const { mod, cleanup } = await loadD44Harness({ withPage: true });
+  try {
+    const client = createMockClient();
+    client.rows[1].is_home_selected = false;
+    client.rows[1].published_is_home_selected = false;
+    client.rows[1].home_sort_order = 0;
+    client.rows[1].published_home_sort_order = 0;
+    let failure;
+    client.rpc = async (fn, args) => {
+      client.rpcCalls.push({ fn, args: structuredClone(args) });
+      if (fn === 'save_homepage_arrangement_draft_guarded') {
+        const row = client.rows[1];
+        row.is_home_selected = true;
+        row.home_sort_order = 2;
+        row.updated_at = '2026-01-05T00:00:00.123456Z';
+        return { data: { changed_count: 1 }, error: null };
+      }
+      return { data: null, error: failure };
+    };
+    mod.setMockClient(client);
+    const { page } = mod;
+    await page.loadAll();
+    await page.handlePublishHomepageArrangement();
+    assert.equal(client.rpcCalls.length, 0);
+    const candidate = page.projects.value.find((row) => row.id === PROJ_2);
+    await page.handleToggleHomeSelected(candidate, true);
+
+    let resolveConfirmation;
+    page.setConfirm(() => new Promise((resolve) => { resolveConfirmation = resolve; }));
+    failure = { code: '40001', message: 'Saved draft homepage arrangement changed concurrently' };
+    const publication = page.handlePublishHomepageArrangement();
+    await page.handlePublishHomepageArrangement();
+    assert.equal(client.rpcCalls.length, 1);
+    const serverRow = client.rows[1];
+    serverRow.home_sort_order = 9;
+    page.projects.value.find((row) => row.id === PROJ_2).homeSortOrder = 9;
+    resolveConfirmation(true);
+    await publication;
+    assert.equal(client.rpcCalls.length, 2);
+    const [save, publish] = client.rpcCalls;
+    assert.equal(save.fn, 'save_homepage_arrangement_draft_guarded');
+    assert.equal(publish.fn, 'publish_homepage_arrangement_guarded');
+    assert.deepEqual(publish.args.p_items, save.args.p_items);
+    assert.deepEqual(publish.args.p_expected_saved_draft, save.args.p_items);
+    assert.equal(publish.args.p_expected_versions[PROJ_2].updated_at, '2026-01-05T00:00:00.123456Z');
+    assert.equal(page.conflictDetected.value, true);
+    assert.equal(page.projects.value.find((row) => row.id === PROJ_2).homeSortOrder, 9);
+
+    failure = { message: 'Failed to fetch' };
+    page.setConfirm(async () => true);
+    serverRow.updated_at = '2026-01-06T00:00:00.234567Z';
+    await page.handlePublishHomepageArrangement();
+    assert.equal(client.rpcCalls.length, 3);
+    assert.match(page.actionError.value, /outcome is unknown/);
+    assert.equal(page.projects.value.find((row) => row.id === PROJ_2).updatedAt, serverRow.updated_at);
+    assert.equal(page.isMutating.value, false);
+  } finally {
+    cleanup();
   }
 });

@@ -59,7 +59,7 @@
             <div>
               <h2 id="feat-sec-a" class="adm-feat-section__title">A. Featured Project Assignment</h2>
               <p class="adm-feat-section__desc">
-                Uses guarded two-step handoff (<code>assign_featured_project_draft_guarded</code> &rarr; <code>publish_featured_project_guarded</code>) with dual-record concurrency tokens and zero unrelated draft publication.
+                Assign a draft featured project, then publish the handoff. Other draft content stays private.
               </p>
             </div>
             <AdmBadge :tone="hasPendingFeaturedHandoff ? 'warning' : 'published'" dot>
@@ -296,7 +296,7 @@
             <Info :size="15" aria-hidden="true" />
             <div class="adm-home-pub-bar">
               <span>
-                Homepage selection and ordering save atomically via <code>save_homepage_arrangement_draft_guarded</code> and publish together via <code>publish_homepage_arrangement_guarded</code> (Migration 011) without publishing unrelated draft edits.
+                Save the draft selection and order first. Publish when you are ready to update the live homepage.
               </span>
               <AdmButton
                 type="button"
@@ -697,6 +697,17 @@ const draftHomeProjects = computed(() =>
     .sort((a, b) => (a.homeSortOrder ?? 0) - (b.homeSortOrder ?? 0))
 );
 
+const savedDraftArrangement = computed(() =>
+  draftHomeProjects.value.map((p) => ({ id: p.id, homeSortOrder: p.homeSortOrder ?? 0 }))
+);
+
+const publishedArrangement = computed(() =>
+  projects.value
+    .filter((p) => p.status === 'published' && p.publishedIsHomeSelected === true)
+    .map((p) => ({ id: p.id, homeSortOrder: p.publishedHomeSortOrder ?? 0 }))
+    .sort((a, b) => a.homeSortOrder - b.homeSortOrder)
+);
+
 const pendingHomeRemovals = computed(() =>
   projects.value.filter(
     (p) => p.status === 'published' && p.publishedIsHomeSelected === true && p.isHomeSelected === false
@@ -707,22 +718,21 @@ const eligibleToAddToHome = computed(() =>
   projects.value.filter((p) => p.status !== 'archived' && !p.isHomeSelected)
 );
 
-const hasAnyHomePending = computed(() =>
-  projects.value.some((p) => hasHomepageMetadataChanges(p))
-);
+const hasAnyHomePending = computed(() => {
+  const draft = savedDraftArrangement.value;
+  const published = publishedArrangement.value;
+  return draft.length !== published.length || draft.some((item) =>
+    !published.some((live) => item.id === live.id && item.homeSortOrder === live.homeSortOrder)
+  );
+});
 
 const homepageArrangementBlocker = computed(() => {
   for (const proj of draftHomeProjects.value) {
     if (proj.status !== 'published' || proj.publishedData === null) {
-      return `Project "${String(proj.draftData.title || proj.slug)}" is still an unpublished draft. Publish it in Projects Manager before publishing the homepage arrangement.`;
+      return `Project "${String(proj.draftData.title || proj.slug)}" is still an unpublished draft. Remove it from the draft arrangement, publish it in Projects Manager, then add it again.`;
     }
     if (proj.publishedIsVisible !== true) {
-      return `Project "${String(proj.draftData.title || proj.slug)}" is hidden on the live site. Publish visibility = Visible in Projects Manager first.`;
-    }
-    const draftHasShowcase = Boolean(proj.draftData && 'homeShowcase' in proj.draftData && proj.draftData.homeShowcase);
-    const pubHasShowcase = Boolean(proj.publishedData && 'homeShowcase' in proj.publishedData && proj.publishedData.homeShowcase);
-    if (draftHasShowcase && !pubHasShowcase) {
-      return `Project "${String(proj.draftData.title || proj.slug)}" has unpublished homeShowcase data. Publish it in Projects Manager first.`;
+      return `Project "${String(proj.draftData.title || proj.slug)}" is hidden on the live site. Remove it from the draft arrangement, publish visibility in Projects Manager, then add it again.`;
     }
   }
   return null;
@@ -896,18 +906,18 @@ function buildArrangementTokens(targetIds: string[], baselineIds: string[]) {
 }
 
 async function handleToggleHomeSelected(proj: CmsRecord<Record<string, unknown>>, nextSelected: boolean) {
-  if (!mutationsEnabled.value || isMutating.value || proj.status === 'archived') return;
+  if (!mutationsEnabled.value || isMutating.value || loadError.value || proj.status === 'archived') return;
   isMutating.value = true;
   actionError.value = null;
   conflictDetected.value = false;
   try {
-    const currentDraftIds = draftHomeProjects.value.map((p) => p.id);
+    const currentDraft = savedDraftArrangement.value;
     const nextList = nextSelected
       ? [...draftHomeProjects.value, proj]
       : draftHomeProjects.value.filter((p) => p.id !== proj.id);
     const items = nextList.map((p, idx) => ({ id: p.id, homeSortOrder: idx + 1 }));
-    const tokens = buildArrangementTokens(items.map((i) => i.id), currentDraftIds);
-    await saveHomepageArrangementDraft(items, currentDraftIds, tokens);
+    const tokens = buildArrangementTokens(items.map((i) => i.id), currentDraft.map((p) => p.id));
+    await saveHomepageArrangementDraft(items, currentDraft, tokens);
     await loadAll(true);
     pushToast({
       title: nextSelected ? 'Added to draft homepage' : 'Removed from draft homepage',
@@ -916,6 +926,9 @@ async function handleToggleHomeSelected(proj: CmsRecord<Record<string, unknown>>
     });
   } catch (err) {
     const classified = classifyCmsError(err);
+    if (classified.category === 'conflict' || classified.category === 'network' || classified.code === 'NO_OP_HOMEPAGE_PUBLICATION') {
+      await loadAll(true);
+    }
     actionError.value = classified.message;
     conflictDetected.value = classified.category === 'conflict';
     pushToast({ title: 'Homepage draft save failed', description: classified.message, tone: 'danger' });
@@ -925,12 +938,12 @@ async function handleToggleHomeSelected(proj: CmsRecord<Record<string, unknown>>
 }
 
 async function handleMoveHomeOrder(projectId: string, delta: -1 | 1) {
-  if (!mutationsEnabled.value || isMutating.value) return;
+  if (!mutationsEnabled.value || isMutating.value || loadError.value) return;
   const list = [...draftHomeProjects.value];
   const idx = list.findIndex((p) => p.id === projectId);
   const target = idx + delta;
   if (idx < 0 || target < 0 || target >= list.length) return;
-  const currentDraftIds = list.map((p) => p.id);
+  const currentDraft = savedDraftArrangement.value;
   const [moved] = list.splice(idx, 1);
   list.splice(target, 0, moved);
 
@@ -939,8 +952,8 @@ async function handleMoveHomeOrder(projectId: string, delta: -1 | 1) {
   conflictDetected.value = false;
   try {
     const items = list.map((p, orderIdx) => ({ id: p.id, homeSortOrder: orderIdx + 1 }));
-    const tokens = buildArrangementTokens(items.map((i) => i.id), currentDraftIds);
-    await saveHomepageArrangementDraft(items, currentDraftIds, tokens);
+    const tokens = buildArrangementTokens(items.map((i) => i.id), currentDraft.map((p) => p.id));
+    await saveHomepageArrangementDraft(items, currentDraft, tokens);
     await loadAll(true);
     pushToast({
       title: 'Homepage order updated',
@@ -949,6 +962,9 @@ async function handleMoveHomeOrder(projectId: string, delta: -1 | 1) {
     });
   } catch (err) {
     const classified = classifyCmsError(err);
+    if (classified.category === 'conflict' || classified.category === 'network' || classified.code === 'NO_OP_HOMEPAGE_PUBLICATION') {
+      await loadAll(true);
+    }
     actionError.value = classified.message;
     conflictDetected.value = classified.category === 'conflict';
     pushToast({ title: 'Homepage reorder blocked', description: classified.message, tone: 'danger' });
@@ -961,14 +977,15 @@ async function handlePublishHomepageArrangement() {
   if (
     !mutationsEnabled.value ||
     isMutating.value ||
+    loadError.value ||
     !hasAnyHomePending.value ||
     homepageArrangementBlocker.value
   ) {
     return;
   }
-  const items = draftHomeProjects.value.map((p, idx) => ({ id: p.id, homeSortOrder: idx + 1 }));
-  const expectedPubIds = publishedHomeProjects.value.map((p) => p.id);
-  const tokens = buildArrangementTokens(items.map((i) => i.id), expectedPubIds);
+  const items = savedDraftArrangement.value;
+  const expectedPublished = publishedArrangement.value;
+  const tokens = buildArrangementTokens(items.map((i) => i.id), expectedPublished.map((p) => p.id));
 
   isMutating.value = true;
   try {
@@ -979,7 +996,7 @@ async function handlePublishHomepageArrangement() {
       confirmLabel: 'Publish Homepage Arrangement',
       cancelLabel: 'Cancel',
       metaRows: [
-        { label: 'Live count', value: `${expectedPubIds.length} project(s)` },
+        { label: 'Live count', value: `${expectedPublished.length} project(s)` },
         { label: 'Draft count', value: `${items.length} project(s)` },
         {
           label: 'New live order',
@@ -991,7 +1008,7 @@ async function handlePublishHomepageArrangement() {
 
     actionError.value = null;
     conflictDetected.value = false;
-    await publishHomepageArrangement(items, expectedPubIds, tokens, '');
+    await publishHomepageArrangement(items, items, expectedPublished, tokens, '');
     await loadAll(true);
     pushToast({
       title: 'Homepage arrangement published',
@@ -1000,6 +1017,9 @@ async function handlePublishHomepageArrangement() {
     });
   } catch (err) {
     const classified = classifyCmsError(err);
+    if (classified.category === 'conflict' || classified.category === 'network' || classified.code === 'NO_OP_HOMEPAGE_PUBLICATION') {
+      await loadAll(true);
+    }
     actionError.value = classified.message;
     conflictDetected.value = classified.category === 'conflict';
     pushToast({ title: 'Homepage publication failed', description: classified.message, tone: 'danger' });
@@ -1079,6 +1099,7 @@ onMounted(() => {
 }
 
 .adm-feat-section__desc {
+  overflow-wrap: anywhere;
   margin: 4px 0 0;
   font-size: 0.82rem;
   color: var(--adm-text-muted);
