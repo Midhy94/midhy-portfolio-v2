@@ -18,7 +18,7 @@ The four Storage buckets separate published images, draft images, published PDFs
 
 ## Migration and milestone history
 
-All migrations below exist locally in [supabase/migrations](../../supabase/migrations). Hosted status is historical.
+All migrations below exist locally in [supabase/migrations](../../supabase/migrations). Hosted migrations 001–011 are structurally verified by the operator.
 
 | Migration | Responsibility |
 | --- | --- |
@@ -32,12 +32,12 @@ All migrations below exist locally in [supabase/migrations](../../supabase/migra
 | 008 | Publication and relationship validation, guarded concurrency and locks |
 | 009 | No-op publication protection |
 | 010 | Portfolio creation and relationship safeguards, featured draft handoff and atomic publication |
-| 011 | Atomic homepage draft and publication workflows under local review |
+| 011 | Atomic homepage draft and publication workflows approved in V3 and applied on the hosted database |
 
-The roadmap records Milestones A–C for backend foundation, seed and public integration. D covers auth, dashboard, editors and publication safety. D.4 reports hosted M010 readiness and shipped Projects, Categories and Featured/Homepage interfaces under the disabled gate. D.4.4.1 has a historical v1 review package and newer partial corrections in HEAD. See the [roadmap](IMPLEMENTATION_ROADMAP.md) and [checkpoint](CURRENT_CHECKPOINT.md).
+The roadmap records Milestones A–C for backend foundation, seed and public integration. D covers auth, dashboard, editors and publication safety. D.4 reports hosted M010 readiness and shipped Projects, Categories and Featured/Homepage interfaces under the disabled gate. D.4.4.1 received independent V3 source approval and hosted structural verification. See the [roadmap](IMPLEMENTATION_ROADMAP.md) and [checkpoint](CURRENT_CHECKPOINT.md).
 
 Preserve session restoration ordering, record identity when saves resolve after selection changes, explicit save before publish, no-op protection, full editor width and synchronized category labels. The homepage arrangement formerly published one project at a time. M011 moves that update into a single database transaction.
 
 ## Remaining scope
 
-Complete M011 review corrections after operator approval. Archive Pins and Case Studies editors remain planned. Phase D.5 adds private draft uploads, explicit promotion, existing-media selection, cover replacement, galleries and chapter media, alt text, progress, preview, compression, bulk uploads and protected published references. After functional CMS completion, obtain the owner's dashboard references, refine the admin UI, verify regressions and security, and obtain release and deployment approval. See [next task](NEXT_TASK.md).
+Stage 8 is complete, including the operator’s 10/10 hosted owner checks. D.4.3 Case Study Editor awaits separate implementation approval. See the [Stage 8 verification record](PHASE_D4_4_1_SOURCE_REVIEW_CORRECTIONS_REPORT.md#stage-8-hosted-verification-and-application-checkpoint). Phase D.5 adds private draft uploads, explicit promotion, existing-media selection, cover replacement, galleries and chapter media, alt text, progress, preview, compression, bulk uploads and protected published references. After functional CMS completion, obtain the owner's dashboard references, refine the admin UI, verify regressions and security, and obtain release and deployment approval. See [next task](NEXT_TASK.md).

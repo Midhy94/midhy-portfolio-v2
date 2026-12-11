@@ -1,5 +1,7 @@
 # Agent handover
 
+For the current handover, see the [Stage 8 verification record](PHASE_D4_4_1_SOURCE_REVIEW_CORRECTIONS_REPORT.md#stage-8-hosted-verification-and-application-checkpoint). Review archives stay outside Git. The final Stage 8 implementation was already pushed at `bf6b0db`. The operator verified all 10 manual checks with the actual hosted owner account and TOTP. Stage 8 is complete. D.4.3 Case Study Editor awaits separate implementation approval.
+
 Applies to Codex, Antigravity, Claude Code and future agents.
 
 1. Read [AGENTS.md](../../AGENTS.md), [SECURITY_RULES.md](../../SECURITY_RULES.md), [checkpoint](CURRENT_CHECKPOINT.md), [context](PROJECT_CONTEXT.md), [decisions](DECISION_LOG.md), [roadmap](IMPLEMENTATION_ROADMAP.md), [next task](NEXT_TASK.md) and the relevant milestone reports.

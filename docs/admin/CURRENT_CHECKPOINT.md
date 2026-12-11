@@ -1,5 +1,13 @@
 # Current checkpoint
 
+## Stage 8 hosted Migration 011
+
+`STAGE8_FULL_VERIFICATION_COMPLETE`. The operator passed all 10 manual read-only checks with the actual hosted owner account and TOTP. The hosted anonymous checks, production-preview route matrix and automated mocked AAL2 checks also passed. Hosted mutation testing remains deferred.
+
+The operator reported `D4_4_1_HOSTED_DATABASE_VERIFICATION_PASS` after independent V3 approval and hosted application of M011. The two local SHA-256 values matched the approved package. Query 071 passed all 16 conditions and matched all eight fingerprints. Final Query 023 restored the baseline and Query 055 passed 21/21. The local application suite passed 102/102 and the compiled mutation gate is false. Stage 8 implementation is already on `feature/admin` and its remote at `bf6b0db`. See the [Stage 8 verification record](PHASE_D4_4_1_SOURCE_REVIEW_CORRECTIONS_REPORT.md#stage-8-hosted-verification-and-application-checkpoint) for application checks and closure status.
+
+D.4.3 Case Study Editor is the next implementation milestone after Stage 8 closure and operator approval. Earlier entries below are historical.
+
 ## M011 final edge case verification
 
 `M011_FINAL_EDGE_CASE_VERIFICATION_COMPLETE`. Ordinary project publication can persist the saved homepage order when both draft and published homepage selection are off. Selected ordering and selection changes still use atomic publication. The targeted v2 reproduction, v3 lifecycle regression, all ten M011 races, legacy suites, definition and ACL rollback, eight fingerprints and 102 application tests are recorded in the [correction report](PHASE_D4_4_1_SOURCE_REVIEW_CORRECTIONS_REPORT.md). The mutation gate is false. The next checkpoint is independent review of the v3 archive. The sections below record prior checkpoints.
