@@ -33,6 +33,7 @@
 </template>
 
 <script setup lang="ts">
+import { safeStudyImage } from '@/schemas/studyImage';
 import { computed, useId } from 'vue';
 import AdmInput from '@/admin/components/ui/AdmInput.vue';
 import AdmSelect from '@/admin/components/ui/AdmSelect.vue';
@@ -87,11 +88,7 @@ const combinedError = computed(() => {
   return props.error;
 });
 
-const isSafePreviewImage = computed(() => {
-  const val = (props.modelValue || '').trim();
-  if (!val || hasDraftBucketReference(val)) return false;
-  return val.startsWith('https://') || (val.startsWith('/') && !val.startsWith('//'));
-});
+const isSafePreviewImage = computed(() => safeStudyImage(props.modelValue));
 
 function onSelectAsset(url: string) {
   if (url) {

@@ -26,6 +26,7 @@ export interface UseAdminRecordSelectionOptions<TData = Record<string, unknown>>
   isBusy: () => boolean;
   queryParam?: string;
   itemNoun?: string;
+  strictRecordParam?: boolean;
 }
 
 /**
@@ -44,6 +45,14 @@ export function useAdminRecordSelection<TData = Record<string, unknown>>(
   const queryParam = options.queryParam ?? 'record';
   const itemNoun = options.itemNoun ?? 'record';
 
+  function requestedRecord() {
+    const raw = route.query[queryParam];
+    if (options.strictRecordParam && raw !== undefined && (typeof raw !== 'string' || !raw.trim())) {
+      return 'empty or repeated record parameter';
+    }
+    return readSingleQueryParam(route.query, queryParam);
+  }
+
   const selectedId = ref<string | null>(null);
   const requestedMissingId = ref<string | null>(null);
   const isInitialAutoSelection = ref(false);
@@ -54,7 +63,7 @@ export function useAdminRecordSelection<TData = Record<string, unknown>>(
   );
 
   async function replaceQueryRecord(nextId: string | null) {
-    const current = readSingleQueryParam(route.query, queryParam);
+    const current = requestedRecord();
     if (current === nextId) return;
 
     const nextQuery: Record<string, unknown> = { ...route.query };
@@ -80,7 +89,7 @@ export function useAdminRecordSelection<TData = Record<string, unknown>>(
    * - Absence of `?record` selects the first available record and marks `isInitialAutoSelection`.
    */
   async function syncSelectionWithRecords(fetched: CmsRecord<TData>[]): Promise<void> {
-    const requested = readSingleQueryParam(route.query, queryParam);
+    const requested = requestedRecord();
 
     if (requested) {
       if (!isValidUuid(requested) || !fetched.some((r) => r.id === requested)) {
@@ -183,7 +192,7 @@ export function useAdminRecordSelection<TData = Record<string, unknown>>(
 
   // Keep browser Back/Forward history in sync safely
   watch(
-    () => readSingleQueryParam(route.query, queryParam),
+    () => requestedRecord(),
     async (nextParam) => {
       if (isSyncingRoute.value) return;
       if (options.records.value.length === 0) return;

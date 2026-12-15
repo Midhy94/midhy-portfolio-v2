@@ -137,6 +137,16 @@ const router = createRouter({
       }
     },
     {
+      path: '/admin/case-studies',
+      name: 'admin-case-studies',
+      component: () => import('@/admin/pages/AdminCaseStudiesPage.vue'),
+      meta: {
+        layout: 'admin',
+        requiresAdminAuth: true,
+        title: 'Case Studies — Admin — Midhun M.'
+      }
+    },
+    {
       path: '/admin/featured',
       name: 'admin-featured',
       component: () => import('@/admin/pages/AdminFeaturedPage.vue'),

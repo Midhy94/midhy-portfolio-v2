@@ -233,7 +233,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   Archive,
@@ -346,7 +346,7 @@ const navGroups: Array<{
       { id: 'projects', label: 'Projects', activeRoute: '/admin/projects', icon: FolderKanban },
       { id: 'featured', label: 'Featured & Homepage', activeRoute: '/admin/featured', icon: Star },
       { id: 'archive', label: 'Archive Pins', phase: 'D.4', icon: Archive },
-      { id: 'case-studies', label: 'Case Studies', phase: 'D.4', icon: BookOpen },
+      { id: 'case-studies', label: 'Case Studies', phase: 'D.4', activeRoute: '/admin/case-studies', icon: BookOpen },
     ],
   },
   {

@@ -1,6 +1,6 @@
 # Agent handover
 
-For the current handover, see the [Stage 8 verification record](PHASE_D4_4_1_SOURCE_REVIEW_CORRECTIONS_REPORT.md#stage-8-hosted-verification-and-application-checkpoint). Review archives stay outside Git. The final Stage 8 implementation was already pushed at `bf6b0db`. The operator verified all 10 manual checks with the actual hosted owner account and TOTP. Stage 8 is complete. D.4.3 Case Study Editor awaits separate implementation approval.
+For prior hosted evidence, see the [Stage 8 verification record](PHASE_D4_4_1_SOURCE_REVIEW_CORRECTIONS_REPORT.md#stage-8-hosted-verification-and-application-checkpoint). Review archives stay outside Git. The final Stage 8 implementation was already pushed at `bf6b0db`. The operator verified all 10 manual checks with the actual hosted owner account and TOTP. Stage 8 is complete. The operator reported 18/18 manual checks passed using the actual owner account and TOTP. `D4_3_CASE_STUDY_EDITOR_COMPLETE`. The independent V2 review passed after all four corrections. The operator passed 15/15 V2 checks. See the [closure evidence](PHASE_D4_3_SOURCE_REVIEW_CORRECTIONS_REPORT.md). D.4.5 Archive Manager is approved for planning only. Wait for separate push authorization. Follow the [D.4.3 implementation report](PHASE_D4_3_CASE_STUDY_EDITOR_REPORT.md) for the field map, verification evidence and owner checklist. Keep hosted mutations disabled.
 
 Applies to Codex, Antigravity, Claude Code and future agents.
 

@@ -4,6 +4,9 @@ Dates are omitted where the project record gives no confirmed decision date.
 
 | Decision | Rationale and evidence |
 | --- | --- |
+| `D4_3_CASE_STUDY_EDITOR_COMPLETE` | Accept the targeted V2 review and 15/15 operator retest. Keep hosted writes disabled. Separate push authorization from D.4.5 Archive Manager planning. See the [closure evidence](PHASE_D4_3_SOURCE_REVIEW_CORRECTIONS_REPORT.md). |
+| D.4.3 V1 review required corrections. | Lock ambiguous creates until complete project and study inventories reconcile. Resolve removals by UI key and parent lifetime. Use one M008-compatible image predicate for study content and previews. [V2 correction report](PHASE_D4_3_SOURCE_REVIEW_CORRECTIONS_REPORT.md) |
+| D.4.3 uses the existing case study Zod shape for controls and preserves raw JSON in the controller. | Avoid lossy parsing and UI keys in snapshots. Keep the immutable parent separate from archive link metadata. Private preview uses structured data. See the [D.4.3 implementation report](PHASE_D4_3_CASE_STUDY_EDITOR_REPORT.md). |
 | Single Vue application with an isolated admin layout | Reuse the existing build and routing while preserving the public portfolio and keeping admin styling and navigation scoped. [Router](../../src/router/index.ts), [admin layout](../../src/admin/layouts/AdminLayout.vue) |
 | Supabase with separate anonymous and admin clients | Keep public hydration independent of admin session lifecycle. [Client configuration](../../src/lib/supabaseClient.ts), [schema](SUPABASE_DATABASE_SCHEMA.md) |
 | Active owner allowlist, TOTP AAL2, RLS and guarded RPCs | Authorization belongs at the database boundary. Public hydration uses published projections. [Security architecture](SECURITY_ARCHITECTURE.md), [M002](../../supabase/migrations/002_rls_policies_and_views.sql) |

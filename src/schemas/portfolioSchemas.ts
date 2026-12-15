@@ -1,8 +1,13 @@
+import { safeStudyImage } from './studyImage';
 import { z } from 'zod';
 
 // Disable JIT object compilation (new Function / eval) so strict CSP (script-src 'self')
 // never logs eval violations during runtime schema validation.
 z.config({ jitless: true });
+
+const studyImageSchema = z.string().refine(safeStudyImage, {
+  message: 'Choose a public HTTPS image or local asset path.',
+});
 
 /**
  * Validates URL strings used inside rendered content:
@@ -506,7 +511,7 @@ const chapterSchema = z.object({
       layout: z.enum(['full', 'two-up', 'three-up']),
       items: z.array(
         z.object({
-          src: safeAssetOrRouteUrlSchema,
+          src: studyImageSchema,
           alt: z.string().min(1).max(220),
           caption: z.string().max(220).optional(),
           tag: z
@@ -529,7 +534,7 @@ export const caseStudyDataSchema = z.object({
   }),
   cover: z.object({
     caption: z.string().min(2).max(220),
-    heroImage: safeAssetOrRouteUrlSchema.optional(),
+    heroImage: studyImageSchema.optional(),
     heroAlt: z.string().max(220).optional(),
     leftPanel: coverPanelSchema,
     centerPanel: coverPanelSchema,

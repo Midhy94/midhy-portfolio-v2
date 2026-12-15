@@ -1,3 +1,4 @@
+import { studyErrors } from '@/admin/utils/caseStudyEditor';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
 import { getAdminSupabaseClient } from '@/lib/supabaseClient';
@@ -270,6 +271,12 @@ export function validateCmsPayload(
 
   const schema = resolveValidationSchema(table, meta);
   const parsed = schema.safeParse(draftData);
+  if (table === 'case_studies' && parsed.success) {
+    for (const [path, message] of Object.entries(studyErrors(draftData as z.infer<typeof caseStudyDataSchema>))) {
+      fieldErrors[path] = message;
+      issueList.push(`${path}: ${message}`);
+    }
+  }
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       const pathKey = issue.path.length ? issue.path.map(String).join('.') : '_root';
@@ -415,13 +422,14 @@ import {
 export { extractEntityLabel, formatShortRecordId, stableSerialize };
 
 export function getCmsRecordDisplayName<TData = Record<string, unknown>>(
-  table: D3ContentTable,
+  table: CmsTableName,
   record: CmsRecord<TData> | null | undefined
 ): string {
   if (!record) return 'No record selected';
   const payload = (record.draftData ?? record.publishedData) as Record<string, unknown> | null;
   return (
     extractEntityLabel(table, payload, {
+      slug: record.slug,
       sectionKey: record.sectionKey,
       routeKey: record.routeKey,
       kind: record.kind,
@@ -487,7 +495,8 @@ export function hasPublishableChanges<TData = Record<string, unknown>>(
     return true;
   }
   const draftProj = override?.projectId !== undefined ? override.projectId : record.projectId;
-  if (draftProj !== undefined && record.publishedProjectId !== undefined && draftProj !== record.publishedProjectId) {
+  // Case studies have a single immutable parent, not separate draft/live links.
+  if (record.table !== 'case_studies' && draftProj !== undefined && record.publishedProjectId !== undefined && draftProj !== record.publishedProjectId) {
     return true;
   }
   const draftCover = override?.coverMediaId !== undefined ? override.coverMediaId : record.coverMediaId;
@@ -796,13 +805,16 @@ export function computeRecordDiff(
   return diffs;
 }
 
+const uuidPattern = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
+
 export async function fetchCmsRecords<TData = Record<string, unknown>>(
   table: CmsTableName,
-  injectedClient?: SupabaseClient | null
+  injectedClient?: SupabaseClient | null,
+  requireComplete = false,
 ): Promise<CmsRecord<TData>[]> {
   try {
     const client = getClientOrThrow(injectedClient);
-    let query = client.from(table).select('*');
+    let query = client.from(table).select('*', requireComplete ? { count: 'exact' } : {});
 
     if (table === 'site_settings') {
       query = query.order('id', { ascending: true });
@@ -814,8 +826,11 @@ export async function fetchCmsRecords<TData = Record<string, unknown>>(
       query = query.order('sort_order', { ascending: true }).order('created_at', { ascending: true });
     }
 
-    const { data, error } = await query;
+    const { data, error, count } = await query;
     if (error) throw error;
+    if (requireComplete && (!Array.isArray(data) || count !== data.length ||
+      data.some(row => !uuidPattern.test(row.id) || (table === 'case_studies' && !uuidPattern.test(row.project_id)))))
+      throw new Error('Incomplete inventory. Reload to verify creation.');
     return ((data ?? []) as Record<string, unknown>[]).map((row) => normalizeRow<TData>(table, row));
   } catch (err) {
     throw classifyCmsError(err);
@@ -931,6 +946,7 @@ export async function createCmsDraft<TData extends Record<string, unknown>>(
   },
   options: CmsWriteOptions = {}
 ): Promise<CmsRecord<TData>> {
+  let uncertain = false;
   try {
     assertAdminMutationsEnabled(options.envOverride);
     const validation = validateCmsPayload(table, input.draftData, {
@@ -957,16 +973,27 @@ export async function createCmsDraft<TData extends Record<string, unknown>>(
         ...(input.isHomeSelected !== undefined ? { is_home_selected: input.isHomeSelected } : {}),
         ...(input.homeSortOrder !== undefined ? { home_sort_order: input.homeSortOrder } : {}),
       };
+      uncertain = table === 'case_studies';
       const { data: createdMeta, error } = await client.rpc('create_content_draft_guarded', {
         p_table: table,
         p_draft_data: cloneJsonPayload(input.draftData),
         p_extra: extra,
       });
-      if (error) throw error;
+      if (error) {
+        // Only explicit server rejections prove a rollback. Read-back failures never do.
+        if (['22023', '23505', '23503', '23514', '42501', '40001', 'PGRST301'].includes(error.code))
+          uncertain = false;
+        throw error;
+      }
       const createdId =
         createdMeta && typeof createdMeta === 'object' && 'id' in createdMeta
           ? String((createdMeta as { id: string }).id)
           : '';
+      if (uncertain && (!uuidPattern.test(createdId) || typeof createdMeta.id !== 'string' ||
+        ('table' in createdMeta && createdMeta.table !== table) ||
+        ('status' in createdMeta && createdMeta.status !== 'draft'))) {
+        throw new Error('Unexpected draft creation metadata.');
+      }
       if (!createdId) {
         throw new CmsServiceError('unknown', `Draft creation on ${table} did not return a record ID.`);
       }
@@ -985,6 +1012,8 @@ export async function createCmsDraft<TData extends Record<string, unknown>>(
     if (error) throw error;
     return normalizeRow<TData>(table, data as Record<string, unknown>);
   } catch (err) {
+    if (uncertain)
+      throw new CmsServiceError('unknown', 'Reload to verify draft creation.', 'CREATE_UNCERTAIN');
     throw classifyCmsError(err);
   }
 }

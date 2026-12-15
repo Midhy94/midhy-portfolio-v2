@@ -71,6 +71,7 @@ export interface UseCmsEditorOptions<TData extends Record<string, unknown>> {
   selectedRecord: Ref<CmsRecord<TData> | null>;
   onRecordUpdated: (updated: CmsRecord<TData>) => void;
   onRecordDeleted?: (deletedId: string) => void;
+  writesLocked?: () => boolean;
   onReloadRequested?: () => Promise<void>;
 }
 
@@ -224,6 +225,7 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
       sectionKey: rec.sectionKey as PersonalSectionKey | null,
       kind: localKind.value ?? rec.kind,
       routeKey: rec.routeKey,
+      ...(options.table === 'case_studies' ? { projectId: rec.projectId ?? null } : {}),
       ...(rec.slug !== undefined && rec.slug !== null ? { slug: localSlug.value } : {}),
     });
   });
@@ -265,6 +267,7 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
       !isBusy.value &&
       !hasConflict.value &&
       !hasUncertainOutcome.value &&
+      !options.writesLocked?.() &&
       gateState.value.enabled &&
       Boolean(options.selectedRecord.value) &&
       isDirty.value &&
@@ -276,6 +279,7 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
       !isBusy.value &&
       !hasConflict.value &&
       !hasUncertainOutcome.value &&
+      !options.writesLocked?.() &&
       gateState.value.enabled &&
       Boolean(options.selectedRecord.value) &&
       !isDirty.value &&
@@ -290,6 +294,7 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
       !isBusy.value &&
       !hasConflict.value &&
       !hasUncertainOutcome.value &&
+      !options.writesLocked?.() &&
       gateState.value.enabled &&
       !isDirty.value &&
       Boolean(rec.hasUnpublishedChanges && rec.publishedData !== null)
@@ -377,7 +382,12 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
       { label: 'Action', value: actionLabel },
       { label: 'Record', value: ctx.recordName },
       { label: 'Entity type', value: ctx.table, mono: true },
-      { label: 'Record ID', value: ctx.shortId, title: ctx.recordId, mono: true },
+      { label: 'Record ID', value: ctx.table === 'case_studies' ? ctx.recordId : ctx.shortId, title: ctx.recordId, mono: true },
+      ...(ctx.table === 'case_studies' ? [
+        { label: 'Parent project', value: String(ctx.recordSnapshot.projectId), mono: true },
+        { label: 'Case study slug', value: String(ctx.recordSnapshot.slug) },
+        { label: 'Expected version', value: String(ctx.expectedVersion) },
+      ] : []),
       ...extra,
     ];
   }
@@ -439,6 +449,7 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
     }
     const rec = options.selectedRecord.value;
     if (!rec) return null;
+    if (options.writesLocked?.()) return null;
     if (!gateState.value.enabled) {
       pushToast({
         title: gateState.value.bannerTitle,
@@ -601,7 +612,7 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
       const nextVersionLabel =
         ctx.recordSnapshot.status === 'published'
           ? `v${ctx.expectedVersion} -> v${ctx.expectedVersion + 1}`
-          : `Draft -> v${Math.max(1, ctx.expectedVersion)}`;
+          : `Draft -> v${ctx.expectedVersion + 1}`;
 
       const approved = await confirm({
         title: `Publish ${ctx.recordName}?`,
@@ -954,6 +965,9 @@ export function useCmsRecordController<TData extends Record<string, unknown>>(
       visible: localVisible.value,
       sortOrder: localSortOrder.value,
       kind: localKind.value,
+      slug: localSlug.value,
+      categoryId: localCategoryId.value,
+      coverMediaId: localCoverMediaId.value,
       diffs: [],
     };
 

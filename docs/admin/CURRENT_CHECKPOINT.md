@@ -1,12 +1,22 @@
 # Current checkpoint
 
+## D.4.3 Case Study Editor closed
+
+`D4_3_CASE_STUDY_EDITOR_COMPLETE`. The independent V2 review passed after all four corrections. The operator passed 15/15 V2 checks. See the [closure evidence](PHASE_D4_3_SOURCE_REVIEW_CORRECTIONS_REPORT.md). D.4.5 Archive Manager is approved for planning only. Local checkpoint on `feature/admin` based on `ef6e111`. Push requires separate approval. Keep mutations disabled and all 16 review archives outside Git.
+
+Codex verified 141/141 application tests, 39/39 editor tests, 25/25 PostgreSQL URL checks, 9/9 studies, 26/26 chapters, 14/14 responsive checks and 18/18 public routes. No new TypeScript diagnostics. Independent review covered targeted static inspection and archive verification.
+
+### Historical V1 evidence
+
+[D.4.3 implementation report](PHASE_D4_3_CASE_STUDY_EDITOR_REPORT.md) · 9/9 lossless round trips, 122/122 tests, production build and security checks passed. Read-only preview at [Case Studies](http://127.0.0.1:4173/admin/case-studies). Mocked AAL2 browser verification is complete. Responsive checks passed 14/14 and public route checks passed 18/18. The operator reported 18/18 manual checks passed using the actual owner account and TOTP. Base commit `ef6e111`. All changes remain unstaged. Keep mutations disabled.
+
 ## Stage 8 hosted Migration 011
 
 `STAGE8_FULL_VERIFICATION_COMPLETE`. The operator passed all 10 manual read-only checks with the actual hosted owner account and TOTP. The hosted anonymous checks, production-preview route matrix and automated mocked AAL2 checks also passed. Hosted mutation testing remains deferred.
 
 The operator reported `D4_4_1_HOSTED_DATABASE_VERIFICATION_PASS` after independent V3 approval and hosted application of M011. The two local SHA-256 values matched the approved package. Query 071 passed all 16 conditions and matched all eight fingerprints. Final Query 023 restored the baseline and Query 055 passed 21/21. The local application suite passed 102/102 and the compiled mutation gate is false. Stage 8 implementation is already on `feature/admin` and its remote at `bf6b0db`. See the [Stage 8 verification record](PHASE_D4_4_1_SOURCE_REVIEW_CORRECTIONS_REPORT.md#stage-8-hosted-verification-and-application-checkpoint) for application checks and closure status.
 
-D.4.3 Case Study Editor is the next implementation milestone after Stage 8 closure and operator approval. Earlier entries below are historical.
+D.4.3 implementation was subsequently authorized. Earlier entries below are historical.
 
 ## M011 final edge case verification
 

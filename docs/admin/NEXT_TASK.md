@@ -1,18 +1,19 @@
 # Next task
 
-Stage 8 is complete. The operator passed all 10 manual checks with the actual hosted owner account and TOTP. D.4.3 Case Study Editor is the next milestone and awaits separate implementation approval. See the [Stage 8 verification record](PHASE_D4_4_1_SOURCE_REVIEW_CORRECTIONS_REPORT.md#stage-8-hosted-verification-and-application-checkpoint) for verification evidence and the operator’s manual browser results. Keep hosted CMS mutations disabled.
+`D4_3_CASE_STUDY_EDITOR_COMPLETE`. The independent V2 review passed after all four corrections. The operator passed 15/15 V2 checks. See the [closure evidence](PHASE_D4_3_SOURCE_REVIEW_CORRECTIONS_REPORT.md). D.4.5 Archive Manager is approved for planning only. Stop at the local checkpoint until the operator authorizes a push. Do not begin implementation without separate approval.
+
+Stage 8 is complete. The operator passed all 10 manual checks with the actual hosted owner account and TOTP. See the [Stage 8 verification record](PHASE_D4_4_1_SOURCE_REVIEW_CORRECTIONS_REPORT.md#stage-8-hosted-verification-and-application-checkpoint) for verification evidence and the operator’s manual browser results. Keep hosted CMS mutations disabled.
 
 ## Remaining milestone order
 
-1. D.4.3 Case Study Editor.
-2. D.4.5 Archive Manager.
-3. D.4.6 Integrated portfolio manager verification.
-4. D.5.1 Media Library and image uploads.
-5. D.5.2 Résumé management.
-6. D.5.3 Revision history and restoration.
-7. D.5.4 Audit management.
-8. Dedicated dashboard UI beautification.
-9. Milestone E final QA and deployment.
+1. D.4.5 Archive Manager.
+2. D.4.6 Integrated portfolio manager verification.
+3. D.5.1 Media Library and image uploads.
+4. D.5.2 Résumé management.
+5. D.5.3 Revision history and restoration.
+6. D.5.4 Audit management.
+7. Dedicated dashboard UI beautification.
+8. Milestone E final QA and deployment.
 
 D.5.1 must support direct uploads in project and case study editors, drag-and-drop, multiple case study images, upload progress and previews, alt text, ordering, safe replacement, private draft storage, controlled public promotion, protected deletion and image optimization.
 
